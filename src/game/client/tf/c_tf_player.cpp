@@ -11852,4 +11852,17 @@ DLL_EXPORT void Libtf2LocalPlayerThink( void )
 		pPlayer->UpdateIDTarget();
 	}
 }
+
+//-----------------------------------------------------------------------------
+// libtf2: the same render stage is where the client tells its entities that
+// what the server sent them has changed (OnDataChanged). TF2's HUD hears of
+// the local player through it: their metal (player_account_changed), their
+// class and team (localplayer_changeclass, localplayer_changeteam), their
+// buildings. libtf2's engine host runs it after each update of the entities.
+//-----------------------------------------------------------------------------
+void ProcessOnDataChangedEvents();
+DLL_EXPORT void Libtf2EntitiesChanged( void )
+{
+	ProcessOnDataChangedEvents();
+}
 #endif
