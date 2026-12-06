@@ -22,6 +22,7 @@
 #include "bot/behavior/tf_bot_get_ammo.h"
 #include "bot/map_entities/tf_bot_hint_teleporter_exit.h"
 #include "bot/map_entities/tf_bot_hint_sentrygun.h"
+#include "bot/behavior/tf_bot_libtf2_hunt.h"
 #include "NextBotUtil.h"
 
 
@@ -250,6 +251,14 @@ bool CTFBotEngineerBuilding::CheckIfSentryIsOutOfPosition( CTFBot *me ) const
 	CNavArea *sentryArea = mySentry->GetLastKnownArea();
 
 	CTeamControlPoint *point = me->GetMyControlPoint();
+#ifdef LIBTF2
+	// A host's world: the fight is wherever our prey is.
+	if ( !point )
+	{
+		CTFPlayer *prey = Libtf2NearestPrey( me );
+		return prey && ( prey->GetAbsOrigin() - mySentry->GetAbsOrigin() ).IsLengthGreaterThan( 1800.0f );
+	}
+#endif
 	if ( point )
 	{
 		CTFNavArea *pointArea = TheTFNavMesh()->GetControlPointCenterArea( point->GetPointIndex() );

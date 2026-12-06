@@ -32,8 +32,14 @@ ActionResult< CTFBot >	CTFBotEngineerBuildTeleportEntrance::Update( CTFBot *me, 
 	CCaptureZone *zone = me->GetFlagCaptureZone();
 	if ( !point && !zone )
 	{
+#ifdef LIBTF2
+		// A host's world has no objective to teleport teammates toward:
+		// go straight to building a nest.
+		return ChangeTo( new CTFBotEngineerMoveToBuild, "No objective - skipping the teleporter" );
+#else
 		// wait until a control point becomes available
 		return Continue();
+#endif
 	}
 
 	CTFNavArea *myArea = me->GetLastKnownArea();

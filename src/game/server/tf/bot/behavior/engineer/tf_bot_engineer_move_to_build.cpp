@@ -18,6 +18,7 @@
 #include "bot/behavior/tf_bot_get_ammo.h"
 #include "bot/behavior/tf_bot_retreat_to_cover.h"
 #include "bot/behavior/engineer/tf_bot_engineer_build_teleport_exit.h"
+#include "bot/behavior/tf_bot_libtf2_hunt.h"
 #include "trigger_area_capture.h"
 
 #include "raid/tf_raid_logic.h"
@@ -266,6 +267,23 @@ void CTFBotEngineerMoveToBuild::SelectBuildLocation( CTFBot *me )
 		return;
 	}
 
+
+#ifdef LIBTF2
+	// A host's world: build where the sentry covers our prey.
+	if ( !me->GetMyControlPoint() )
+	{
+		CTFPlayer *prey = Libtf2NearestPrey( me );
+		CTFNavArea *nest = prey ? Libtf2VantageArea( me, prey, 300.0f, 900.0f, true ) : NULL;
+		CTFPlayer *leader = nest ? NULL : Libtf2Leader( me );
+		if ( leader )
+			nest = Libtf2VantageArea( me, leader, 150.0f, 500.0f, true ); // guarding a teammate
+		if ( nest )
+		{
+			m_sentryBuildLocation = nest->GetCenter();
+			return;
+		}
+	}
+#endif
 
 	// collect nav area candidates
 	CollectBuildAreas( me );

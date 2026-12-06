@@ -91,6 +91,14 @@ ActionResult< CTFBot >	CTFBotEngineerBuildDispenser::Update( CTFBot *me, float i
 
 	if ( me->CanBuild( OBJ_DISPENSER ) == CB_NEED_RESOURCES )
 	{
+#ifdef LIBTF2
+		// A host's world may have no ammo to collect: don't wait for metal
+		// that will never come.
+		if ( !CTFBotGetAmmo::IsPossible( me ) )
+		{
+			return Done( "No metal for a Dispenser" );
+		}
+#endif
 		if ( m_getAmmoTimer.IsElapsed() && CTFBotGetAmmo::IsPossible( me ) )
 		{
 			// need more metal - get some

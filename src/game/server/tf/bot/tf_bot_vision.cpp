@@ -97,6 +97,15 @@ void CTFBotVision::CollectPotentiallyVisibleEntities( CUtlVector< CBaseEntity * 
 	{
 		potentiallyVisible->AddToTail( m_potentiallyVisibleNPCVector[ it ] );
 	}
+
+#ifdef LIBTF2
+	// A host's enemies (its creatures as libtf2 targets).
+	for ( CBaseEntity *target = gEntList.FindEntityByClassname( NULL, "libtf2_target" ); target;
+		  target = gEntList.FindEntityByClassname( target, "libtf2_target" ) )
+	{
+		potentiallyVisible->AddToTail( target );
+	}
+#endif
 }
 
 
@@ -127,6 +136,7 @@ void CTFBotVision::UpdatePotentiallyVisibleNPCVector( void )
 				m_potentiallyVisibleNPCVector.AddToTail( pObj );
 			}
 		}
+
 
 		CUtlVector< INextBot * > botVector;
 		TheNextBots().CollectAllBots( &botVector );
@@ -178,7 +188,13 @@ bool CTFBotVision::IsIgnored( CBaseEntity *subject ) const
 		return false;
 	}
 
+#ifdef LIBTF2
+	// A host's enemies (libtf2_target) are invisible hitboxes standing in for
+	// what the host draws: seen all the same.
+	if ( subject->IsEffectActive( EF_NODRAW ) && !subject->ClassMatches( "libtf2_target" ) )
+#else
 	if ( subject->IsEffectActive( EF_NODRAW ) )
+#endif
 	{
 		return true;
 	}

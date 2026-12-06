@@ -16,6 +16,7 @@
 #include "bot/behavior/tf_bot_retreat_to_cover.h"
 #include "bot/behavior/tf_bot_melee_attack.h"
 #include "bot/map_entities/tf_bot_hint.h"
+#include "bot/behavior/tf_bot_libtf2_hunt.h"
 
 #include "nav_mesh.h"
 
@@ -461,6 +462,24 @@ bool CTFBotSniperLurk::FindNewHome( CTFBot *me )
 			return true;
 		}
 	}
+
+#ifdef LIBTF2
+	// A host's world: perch on high ground with a clear shot at our prey.
+	if ( !me->GetMyControlPoint() )
+	{
+		CTFPlayer *prey = Libtf2NearestPrey( me );
+		CTFNavArea *perch = prey ? Libtf2VantageArea( me, prey, 900.0f, 2500.0f, true ) : NULL;
+		CTFPlayer *leader = perch ? NULL : Libtf2Leader( me );
+		if ( leader )
+			perch = Libtf2VantageArea( me, leader, 300.0f, 900.0f, true ); // overwatch for a teammate
+		if ( perch )
+		{
+			m_homePosition = perch->GetCenter();
+			m_isHomePositionValid = true;
+			return true;
+		}
+	}
+#endif
 
 	// can't find a real sniper spot - pick another goal that will get us out into the fray
 	m_isHomePositionValid = false;

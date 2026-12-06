@@ -77,6 +77,20 @@ ActionResult< CTFBot >	CTFBotAttack::Update( CTFBot *me, float interval )
 				CTFBotPathCost cost( me, DEFAULT_ROUTE );
 				m_chasePath.Update( me, threat->GetEntity(), cost );
 			}
+#ifdef LIBTF2
+			// No chase path (the victim is off the nav mesh: in water, on a
+			// ledge, in the air): head for where they are by the nearest route.
+			if ( !m_chasePath.IsValid() )
+			{
+				if ( !m_path.IsValid() || m_repathTimer.IsElapsed() )
+				{
+					m_repathTimer.Start( 1.0f );
+					CTFBotPathCost cost( me, DEFAULT_ROUTE );
+					m_path.Compute( me, threat->GetEntity()->GetAbsOrigin(), cost );
+				}
+				m_path.Update( me );
+			}
+#endif
 		}
 		else
 		{
@@ -100,7 +114,11 @@ ActionResult< CTFBot >	CTFBotAttack::Update( CTFBot *me, float interval )
 			if ( m_repathTimer.IsElapsed() )
 			{
 				//m_repathTimer.Start( RandomFloat( 0.3f, 0.5f ) );
+#ifdef LIBTF2
+				m_repathTimer.Start( 1.0f ); // keep up with a fast-moving victim
+#else
 				m_repathTimer.Start( RandomFloat( 3.0f, 5.0f ) );
+#endif
 
 				if ( isUsingCloseRangeWeapon && !TFGameRules()->IsMannVsMachineMode() )	// all bots in MvM use the default route
 				{

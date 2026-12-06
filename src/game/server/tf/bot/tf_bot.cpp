@@ -3204,10 +3204,14 @@ float CTFBot::GetDesiredAttackRange( void ) const
 		return FLT_MAX;
 	}
 
+	// libtf2: in a host's world (open levels, no objective) bots close in
+	// on their prey instead of holding at rocket range.
+#ifndef LIBTF2
 	if ( myWeapon->IsWeapon( TF_WEAPON_ROCKETLAUNCHER ) && !TFGameRules()->IsMannVsMachineMode() )
 	{
 		return 1250.0f;
 	}
+#endif
 
 	// bullet spray weapons, grenades, etc
 	return 500.0f;

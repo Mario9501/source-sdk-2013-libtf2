@@ -11,6 +11,7 @@
 #include "bot/behavior/tf_bot_attack.h"
 #include "bot/behavior/tf_bot_seek_and_destroy.h"
 #include "bot/behavior/sniper/tf_bot_sniper_attack.h"
+#include "bot/behavior/tf_bot_libtf2_hunt.h"
 #include "nav_mesh.h"
 
 extern ConVar tf_bot_path_lookahead_range;
@@ -83,7 +84,12 @@ ActionResult< CTFBot >	CTFBotSeekAndDestroy::Update( CTFBot *me, float interval 
 			}
 		}
 		
+#ifdef LIBTF2
+		// Without an objective (a host's world) there is nothing to push for.
+		if ( me->GetMyControlPoint() && !TFGameRules()->RoundHasBeenWon() && me->GetTimeLeftToCapture() < tf_bot_offense_must_push_time.GetFloat() )
+#else
 		if ( !TFGameRules()->RoundHasBeenWon() && me->GetTimeLeftToCapture() < tf_bot_offense_must_push_time.GetFloat() )
+#endif
 		{
 			return Done( "Time to push for the objective" );
 		}
@@ -108,7 +114,12 @@ ActionResult< CTFBot >	CTFBotSeekAndDestroy::Update( CTFBot *me, float interval 
 	// move towards our seek goal
 	m_path.Update( me );
 
+#ifdef LIBTF2
+	// The goal may be a moving player: follow them.
+	if ( m_repathTimer.IsElapsed() )
+#else
 	if ( !m_path.IsValid() && m_repathTimer.IsElapsed() )
+#endif
 	{
 		m_repathTimer.Start( 1.0f );
 
@@ -207,6 +218,30 @@ CTFNavArea *CTFBotSeekAndDestroy::ChooseGoalArea( CTFBot *me )
 	{
 		return goalVector[ RandomInt( 0, goalVector.Count()-1 ) ];
 	}
+
+#ifdef LIBTF2
+	// A host's world has no spawn rooms or control points. The team's
+	// objective first (a star to fetch ...); then the nearest enemy player
+	// (teammates of a human only take on those nearby); else stay with the
+	// human teammate.
+	Vector objective;
+	if ( Libtf2TeamObjective( me, &objective ) )
+	{
+		CNavArea *area = TheNavMesh->GetNearestNavArea( objective, false, 5000.0f, false, false );
+		if ( area )
+			return static_cast< CTFNavArea * >( area );
+	}
+	CTFPlayer *leader = Libtf2Leader( me );
+	CTFPlayer *prey = Libtf2NearestPrey( me );
+	if ( prey && ( !leader || me->IsRangeLessThan( prey, 2000.0f ) ) )
+	{
+		return Libtf2PreyArea( prey );
+	}
+	if ( leader )
+	{
+		return Libtf2PreyArea( leader );
+	}
+#endif
 
 	return NULL;
 }

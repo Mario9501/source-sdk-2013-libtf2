@@ -11,6 +11,7 @@
 #include "bot/behavior/spy/tf_bot_spy_sap.h"
 #include "bot/behavior/spy/tf_bot_spy_attack.h"
 #include "bot/behavior/tf_bot_retreat_to_cover.h"
+#include "bot/behavior/tf_bot_libtf2_hunt.h"
 
 #include "nav_mesh.h"
 
@@ -97,7 +98,15 @@ ActionResult< CTFBot >	CTFBotSpyInfiltrate::Update( CTFBot *me, float interval )
 				{
 					int victimTeam = victim->GetTeamNumber();
 
+#ifdef LIBTF2
+					// No incursion distances in a host's world (no spawn
+					// rooms): any victim we know of is fair game.
+					if ( victimArea->GetIncursionDistance( victimTeam ) > myArea->GetIncursionDistance( victimTeam ) ||
+						 !TheTFNavMesh()->GetSpawnRoomExitAreas( GetEnemyTeam( me->GetTeamNumber() ) ) ||
+						 TheTFNavMesh()->GetSpawnRoomExitAreas( GetEnemyTeam( me->GetTeamNumber() ) )->Count() == 0 )
+#else
 					if ( victimArea->GetIncursionDistance( victimTeam ) > myArea->GetIncursionDistance( victimTeam ) )
+#endif
 					{
 						if ( me->m_Shared.IsStealthed() )
 						{
@@ -206,6 +215,16 @@ bool CTFBotSpyInfiltrate::FindHidingSpot( CTFBot *me )
 	{
 		// for now, just lurk where we are
 		return false;
+	}
+#endif
+
+#ifdef LIBTF2
+	if ( !enemySpawnExitVector || enemySpawnExitVector->Count() == 0 )
+	{
+		// A host's world: lurk near our prey, out of their sight.
+		CTFPlayer *prey = Libtf2NearestPrey( me );
+		m_hideArea = prey ? Libtf2VantageArea( me, prey, 500.0f, 1500.0f, false ) : NULL;
+		return m_hideArea != NULL;
 	}
 #endif
 

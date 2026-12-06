@@ -13,6 +13,8 @@
 #include "bot/behavior/medic/tf_bot_medic_retreat.h"
 #include "bot/behavior/tf_bot_use_teleporter.h"
 #include "bot/behavior/scenario/capture_the_flag/tf_bot_fetch_flag.h"
+#include "bot/behavior/tf_bot_seek_and_destroy.h"
+#include "bot/behavior/tf_bot_libtf2_hunt.h"
 #include "nav_mesh.h"
 #include "tier0/vprof.h"
 
@@ -519,7 +521,13 @@ ActionResult< CTFBot >	CTFBotMedicHeal::Update( CTFBot *me, float interval )
 		}
 
 		// no patients - retreat to spawn to find another one
+#ifdef LIBTF2
+		// A host's world has no spawn room to fall back to: fight for a
+		// while, then look for patients again.
+		return SuspendFor( new CTFBotSeekAndDestroy( 8.0f ), "No one to heal - fighting" );
+#else
 		return SuspendFor( new CTFBotMedicRetreat, "Retreating to find another patient to heal" );
+#endif
 	}
 
 	const float anchorRadius = 200.0f;
