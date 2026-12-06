@@ -165,6 +165,10 @@ void CUpgradeBuyPanel::SetNumLevelImages( int nValues )
 		{
 			vgui::ImagePanel *pImage = new vgui::ImagePanel( this, "SkillTreeImage" );
 			m_SkillTreeImages.AddToTail( pImage );
+#ifdef LIBTF2
+			// A layout reload can get here before this panel's own settings gave it these
+			if ( m_pSkillTreeButtonKVs )
+#endif
 			pImage->ApplySettings( m_pSkillTreeButtonKVs );
 			pImage->SetPos( m_iUpgradeButtonXPos + pImage->GetWide() * i, m_iUpgradeButtonYPos );
 		}

@@ -747,6 +747,25 @@ void CTFProjectile_Arrow::ArrowTouch( CBaseEntity *pOther )
 	if ( pOther->IsSolidFlagSet( FSOLID_TRIGGER | FSOLID_VOLUME_CONTENTS ) && !pPumpkinBomb && !bShield )
 		return;
 
+#ifdef LIBTF2
+	// libtf2's targets (a host's creatures) have no hitboxes: an arrow in one is a body
+	// hit, dealt as StrikeTarget deals it.
+	extern bool Libtf2IsTarget( CBaseEntity *pEntity );
+	if ( Libtf2IsTarget( pOther ) )
+	{
+		if ( !InSameTeam( pOther ) )
+		{
+			CBaseEntity *pAttacker = GetScorer() ? GetScorer() : GetOwnerEntity();
+			CTakeDamageInfo info( this, pAttacker, m_hLauncher, GetAbsVelocity(), GetAbsOrigin(), GetDamage(), GetDamageType(), GetDamageCustom() );
+			pOther->TakeDamage( info );
+			ImpactSound( "Weapon_Arrow.ImpactFlesh", true );
+		}
+		m_bStruckEnemy = true;
+		UTIL_Remove( this );
+		return;
+	}
+#endif
+
 	// test against combat characters, which include players, engineer buildings, and NPCs
 	CBaseCombatCharacter *pOtherCombatCharacter = dynamic_cast< CBaseCombatCharacter * >( pOther );
 

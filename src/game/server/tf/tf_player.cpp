@@ -8997,6 +8997,24 @@ int CTFPlayer::OnTakeDamage( const CTakeDamageInfo &inputInfo )
 			}
 		}
 
+#ifdef LIBTF2
+		// libtf2's targets (a host's creatures) let players through: landing in one is
+		// landing on it.
+		extern CBaseEntity *Libtf2StompedTarget( CBaseEntity *pPlayer );
+		CBaseEntity *pStomped = !bHitEnemy && m_Shared.CanFallStomp() ? Libtf2StompedTarget( this ) : NULL;
+		if ( pStomped )
+		{
+			float flStompDamage = 10.0f + info.GetDamage() * 3.f;
+			CTakeDamageInfo infoInner( this, this, GetEquippedWearableForLoadoutSlot( LOADOUT_POSITION_SECONDARY ), flStompDamage, DMG_FALL, TF_DMG_CUSTOM_BOOTS_STOMP );
+			pStomped->TakeDamage( infoInner );
+			m_Local.m_flFallVelocity = 0;
+			info.SetDamage( 0.0f );
+			EmitSound( "Weapon_Mantreads.Impact" );
+			EmitSound( "Player.FallDamageDealt" );
+			bHitEnemy = true;
+		}
+#endif
+
 /*
 		// no fall damage in space
 		if (  m_Shared.InCond( TF_COND_SPACE_GRAVITY ) )

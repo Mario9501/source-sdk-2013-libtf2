@@ -5814,7 +5814,27 @@ int CTFRadiusDamageInfo::ApplyToEntity( CBaseEntity *pEntity )
 	CTraceFilterIgnoreProjectiles filterProjectiles( pInflictor, COLLISION_GROUP_PROJECTILE );
 	CTraceFilterIgnoreFriendlyCombatItems filterCombatItems( pInflictor, COLLISION_GROUP_PROJECTILE, pInflictor->GetTeamNumber() );
 	CTraceFilterChain filterPlayersAndProjectiles( &filterPlayers, &filterProjectiles );
+#if defined( LIBTF2 ) && defined( GAME_DLL )
+	// libtf2's targets (a host's creatures) stand in for players: like players, they don't
+	// shield one another from the blast.
+	class CTraceFilterIgnoreOtherTargets : public CTraceFilter
+	{
+	public:
+		CTraceFilterIgnoreOtherTargets( CBaseEntity *pKeep ) : m_pKeep( pKeep ) {}
+		virtual bool ShouldHitEntity( IHandleEntity *pHandleEntity, int contentsMask )
+		{
+			extern bool Libtf2IsTarget( CBaseEntity *pEntity );
+			CBaseEntity *pHit = EntityFromEntityHandle( pHandleEntity );
+			return !( pHit != m_pKeep && Libtf2IsTarget( pHit ) );
+		}
+	private:
+		CBaseEntity *m_pKeep;
+	} filterTargets( pEntity );
+	CTraceFilterChain filterPlayersProjectilesAndTargets( &filterPlayersAndProjectiles, &filterTargets );
+	CTraceFilterChain filter( &filterPlayersProjectilesAndTargets, &filterCombatItems );
+#else
 	CTraceFilterChain filter( &filterPlayersAndProjectiles, &filterCombatItems );
+#endif
 
 	UTIL_TraceLine( vecSrc, vecSpot, MASK_RADIUS_DAMAGE, &filter, &tr );
 	if ( tr.startsolid && tr.m_pEnt )
@@ -5824,7 +5844,12 @@ int CTFRadiusDamageInfo::ApplyToEntity( CBaseEntity *pEntity )
 			return 0;
 
 		filterPlayers.SetPassEntity( tr.m_pEnt );
+#if defined( LIBTF2 ) && defined( GAME_DLL )
+		CTraceFilterChain filterPlayersAndTargets( &filterPlayers, &filterTargets );
+		CTraceFilterChain filterSelf( &filterPlayersAndTargets, &filterCombatItems );
+#else
 		CTraceFilterChain filterSelf( &filterPlayers, &filterCombatItems );
+#endif
 		UTIL_TraceLine( vecSrc, vecSpot, MASK_RADIUS_DAMAGE, &filterSelf, &tr );
 	}
 
