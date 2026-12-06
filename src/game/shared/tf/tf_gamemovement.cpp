@@ -989,6 +989,14 @@ bool CTFGameMovement::CheckWaterJumpButton( void )
 //-----------------------------------------------------------------------------
 // Purpose: 
 //-----------------------------------------------------------------------------
+#ifdef LIBTF2
+// Hosts (libtf2) may raise jump height: the jump velocity scales by sqrt(scale).
+ConVar libtf2_jump_height_scale( "libtf2_jump_height_scale", "1", FCVAR_NONE, "Jump height multiplier (libtf2 hosts)", true, 0.1f, true, 16.0f );
+static float Libtf2JumpVelocityScale() { return sqrtf( libtf2_jump_height_scale.GetFloat() ); }
+#else
+static float Libtf2JumpVelocityScale() { return 1.0f; }
+#endif
+
 void CTFGameMovement::AirDash( void )
 {
 	// Apply approx. the jump velocity added to an air dash.
@@ -1020,7 +1028,7 @@ void CTFGameMovement::AirDash( void )
 		flJumpMod *= 1.8f;
 	}
 
-  	float flDashZ = 268.3281572999747f * flJumpMod;
+  	float flDashZ = 268.3281572999747f * flJumpMod * Libtf2JumpVelocityScale();
 
 	// Get the wish direction.
 	Vector vecForward, vecRight;
@@ -1312,7 +1320,7 @@ bool CTFGameMovement::CheckJumpButton()
 		flJumpMod *= 1.8f;
 	}
 	
-	float flMul = ( 289.0f * flJumpMod ) * flGroundFactor;
+	float flMul = ( 289.0f * flJumpMod * Libtf2JumpVelocityScale() ) * flGroundFactor;
 
 	// Save the current z velocity.
 	float flStartZ = mv->m_vecVelocity[2];
