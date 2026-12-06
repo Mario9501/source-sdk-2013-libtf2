@@ -236,8 +236,8 @@ void CLoadoutPresetPanel::UpdatePresetButtonStates()
 {
 	equipped_preset_t unEquippedPresetID = GetSelectedPresetID();
 
-	CSteamID localSteamID = steamapicontext->SteamUser()->GetSteamID();
-	CTFPlayerInventory *pInv = TFInventoryManager()->GetInventoryForPlayer(localSteamID);
+	// libtf2: offline, Steam has no user.
+	CTFPlayerInventory *pInv = steamapicontext->SteamUser() ? TFInventoryManager()->GetInventoryForPlayer(steamapicontext->SteamUser()->GetSteamID()) : NULL;
 	if (pInv) {
 		unEquippedPresetID = pInv->GetActiveLocalPreset(m_iClass);
 	}
