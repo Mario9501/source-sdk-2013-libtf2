@@ -573,6 +573,10 @@ void CTFFlameManager::SetHitTarget( void )
 	}
 }
 
+#ifdef LIBTF2
+extern bool Libtf2IsTarget( CBaseEntity *pEntity );
+#endif
+
 bool CFlameEntityEnum::EnumEntity( IHandleEntity *pHandleEntity )
 {
 	tmZone( TELEMETRY_LEVEL0, TMZF_NONE, "%s", __FUNCTION__ );
@@ -596,6 +600,13 @@ bool CFlameEntityEnum::EnumEntity( IHandleEntity *pHandleEntity )
 		// only add enemy objects
 		m_Targets.AddToTail( pEnt );
 	}
+#ifdef LIBTF2
+	else if ( Libtf2IsTarget( pEnt ) && m_pShooter->GetTeamNumber() != pEnt->GetTeamNumber() )
+	{
+		// libtf2's targets (a host's creatures) burn as enemies do
+		m_Targets.AddToTail( pEnt );
+	}
+#endif
 	else if ( CTFRobotDestructionLogic::GetRobotDestructionLogic() && m_pShooter->GetTeamNumber() != pEnt->GetTeamNumber() && FClassnameIs( pEnt, "tf_robot_destruction_robot" ) )
 	{
 		// only add enemy robots
@@ -633,6 +644,13 @@ bool CTFFlameManager::IsValidBurnTarget( CBaseEntity *pEntity ) const
 		// only add enemy objects
 		return true;
 	}
+#ifdef LIBTF2
+	else if ( Libtf2IsTarget( pEntity ) && m_hAttacker->GetTeamNumber() != pEntity->GetTeamNumber() )
+	{
+		// libtf2's targets (a host's creatures) burn as enemies do
+		return true;
+	}
+#endif
 	else if ( CTFRobotDestructionLogic::GetRobotDestructionLogic() && m_hAttacker->GetTeamNumber() != pEntity->GetTeamNumber() && FClassnameIs( pEntity, "tf_robot_destruction_robot" ) )
 	{
 		// only add enemy robots
