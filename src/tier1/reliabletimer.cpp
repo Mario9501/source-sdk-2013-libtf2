@@ -83,6 +83,9 @@ int64 CReliableTimer::GetPerformanceCountNow()
 	uint64 ulNow;
 	SYS_TIMEBASE_GET( ulNow );
 	return ulNow;
+#elif defined( __aarch64__ )
+	// Plat_Rdtsc returns the monotonic Mach tick count on arm64; g_ClockSpeed is its rate.
+	return (int64)Plat_Rdtsc();
 #else
 	uint64 un64;
 	 __asm__ __volatile__ (
