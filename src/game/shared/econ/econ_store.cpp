@@ -1412,8 +1412,15 @@ int GetStoreVersion()
 //-----------------------------------------------------------------------------
 const CEconStorePriceSheet *GetEconPriceSheet()
 {
+#ifdef LIBTF2
+	// libtf2 has no store. Asking for the store's panel builds TF2's whole loadout
+	// screen, which takes seconds, the first time an item's description is made (the
+	// first HUD frame of a game).
+	return NULL;
+#else
 	return EconUI() && EconUI()->GetStorePanel()
 		 ? EconUI()->GetStorePanel()->GetPriceSheet()
 		 : NULL;
+#endif
 }
 
