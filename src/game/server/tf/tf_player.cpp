@@ -4886,8 +4886,18 @@ void CTFPlayer::ManageRegularWeapons( TFPlayerClassData_t *pData )
 //-----------------------------------------------------------------------------
 // Purpose: 
 //-----------------------------------------------------------------------------
+#ifdef LIBTF2
+// libtf2 hosts choose items per class and slot (libtf2_player_equip).
+extern CEconItemView *Libtf2LoadoutOverride( CTFPlayer *pPlayer, int iClass, int iSlot );
+#endif
+
 CEconItemView *CTFPlayer::GetLoadoutItem( int iClass, int iSlot, bool bReportWhitelistFails )
 {
+#ifdef LIBTF2
+	if ( CEconItemView *pOverride = Libtf2LoadoutOverride( this, iClass, iSlot ) )
+		return pOverride;
+#endif
+
 	if ( TFGameRules()->IsInItemTestingMode() )
 	{
 		CEconItemView *pItem = ItemTesting_GetTestItem( iClass, iSlot );
