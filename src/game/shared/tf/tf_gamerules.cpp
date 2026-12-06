@@ -18653,9 +18653,19 @@ bool CTFGameRules::ShouldShowTeamGoal( void )
 //-----------------------------------------------------------------------------
 // Purpose: 
 //-----------------------------------------------------------------------------
+#ifdef LIBTF2
+// libtf2 starts levels often (a host's level follows its player), and the response
+// systems below take over a second to build, from the same script, each time: they
+// are built once and kept.
+static IResponseSystem *s_libtf2ResponseSystems[TF_CLASS_COUNT_ALL][MP_TF_CONCEPT_COUNT];
+static bool s_libtf2ResponseSystemsBuilt;
+#endif
+
 void CTFGameRules::ShutdownCustomResponseRulesDicts()
 {
+#ifndef LIBTF2
 	DestroyCustomResponseSystems();
+#endif
 
 	if ( m_ResponseRules.Count() != 0 )
 	{
@@ -18697,9 +18707,22 @@ void CTFGameRules::InitCustomResponseRulesDicts()
 
 			// Name.
 			V_sprintf_safe( szName, "%s_%s\n", g_aPlayerClassNames_NonLocalized[iClass], g_pszMPConcepts[iConcept] );
+#ifdef LIBTF2
+			if ( s_libtf2ResponseSystemsBuilt )
+			{
+				m_ResponseRules[iClass].m_ResponseSystems[iConcept] = s_libtf2ResponseSystems[iClass][iConcept];
+				continue;
+			}
+#endif
 			m_ResponseRules[iClass].m_ResponseSystems[iConcept] = BuildCustomResponseSystemGivenCriteria( "scripts/talker/response_rules.txt", szName, criteriaSet, flCriteriaScore );
+#ifdef LIBTF2
+			s_libtf2ResponseSystems[iClass][iConcept] = m_ResponseRules[iClass].m_ResponseSystems[iConcept];
+#endif
 		}		
 	}
+#ifdef LIBTF2
+	s_libtf2ResponseSystemsBuilt = true;
+#endif
 }
 
 //-----------------------------------------------------------------------------
