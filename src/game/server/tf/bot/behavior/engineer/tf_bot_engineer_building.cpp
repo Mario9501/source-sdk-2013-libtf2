@@ -256,7 +256,11 @@ bool CTFBotEngineerBuilding::CheckIfSentryIsOutOfPosition( CTFBot *me ) const
 	if ( !point )
 	{
 		CTFPlayer *prey = Libtf2NearestPrey( me );
-		return prey && ( prey->GetAbsOrigin() - mySentry->GetAbsOrigin() ).IsLengthGreaterThan( 1800.0f );
+		if ( prey )
+			return ( prey->GetAbsOrigin() - mySentry->GetAbsOrigin() ).IsLengthGreaterThan( 1800.0f );
+		// Guarding a teammate: the nest moves on when they do.
+		CTFPlayer *leader = Libtf2Leader( me );
+		return leader && ( leader->GetAbsOrigin() - mySentry->GetAbsOrigin() ).IsLengthGreaterThan( 1500.0f );
 	}
 #endif
 	if ( point )

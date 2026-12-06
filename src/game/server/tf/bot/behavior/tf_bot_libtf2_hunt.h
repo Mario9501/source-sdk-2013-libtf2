@@ -31,6 +31,60 @@ inline bool Libtf2TeamObjective( CTFBot *me, Vector *out )
 	return true;
 }
 
+// One bot's goal set by the host (libtf2_bot_set_goal), overriding its team's
+// objective. Values as libtf2.h's LibTF2BotGoal (LIBTF2_BOT_GOAL_*).
+enum
+{
+	TFBOT_LIBTF2_GOAL_NONE = 0,
+	TFBOT_LIBTF2_GOAL_FETCH = 1,   // get to a place; fight only what's in the way
+	TFBOT_LIBTF2_GOAL_ATTACK = 2,  // get there and fight what's there (target first)
+};
+struct Libtf2BotGoal
+{
+	int kind;
+	int userid;       // the bot it was set for (entity indices are reused)
+	Vector pos;
+	EHANDLE target;
+};
+extern Libtf2BotGoal g_libtf2BotGoals[MAX_PLAYERS + 1];
+extern ConVar libtf2_bot_follow_distance;
+
+// The bot's goal: its own, else its team's objective (a fetch). Returns the
+// kind; pos and target (may be NULL) are where and what.
+inline int Libtf2Goal( CTFBot *me, Vector *pos, CBaseEntity **target )
+{
+	if ( target )
+		*target = NULL;
+	int i = me->entindex();
+	if ( i >= 1 && i <= MAX_PLAYERS )
+	{
+		const Libtf2BotGoal &g = g_libtf2BotGoals[i];
+		if ( g.kind != TFBOT_LIBTF2_GOAL_NONE && g.userid == me->GetUserID() )
+		{
+			CBaseEntity *what = g.target.Get();
+			*pos = what ? what->GetAbsOrigin() : g.pos; // a goal with a target goes where it goes
+			if ( target )
+				*target = what;
+			return g.kind;
+		}
+	}
+	return Libtf2TeamObjective( me, pos ) ? TFBOT_LIBTF2_GOAL_FETCH : TFBOT_LIBTF2_GOAL_NONE;
+}
+
+// True at most once every interval seconds per bot (for re-planning that's
+// too costly to do every tick).
+inline bool Libtf2Every( CTFBot *me, float interval )
+{
+	static float s_next[ MAX_PLAYERS + 1 ];
+	int i = me->entindex();
+	if ( i < 1 || i > MAX_PLAYERS )
+		return false;
+	if ( gpGlobals->curtime < s_next[i] && s_next[i] - gpGlobals->curtime <= interval )
+		return false;
+	s_next[i] = gpGlobals->curtime + interval;
+	return true;
+}
+
 // The human player on the bot's team to stay with (the nearest), or NULL:
 // bots on a human's team are their teammates.
 inline CTFPlayer *Libtf2Leader( CTFBot *me )
@@ -51,6 +105,47 @@ inline CTFPlayer *Libtf2Leader( CTFBot *me )
 		}
 	}
 	return leader;
+}
+
+// Where the bot keeps by its leader: behind them (behind their movement when
+// they're moving), bots spread out on alternate sides further back, on the
+// nav mesh and at the leader's level; the leader's own place if there's none.
+inline Vector Libtf2FollowSpot( CTFBot *me, CTFPlayer *leader )
+{
+	// This bot's place in line: among the living bots following this leader.
+	int slot = 0;
+	CUtlVector< CTFPlayer * > friends;
+	CollectPlayers( &friends, me->GetTeamNumber(), COLLECT_ONLY_LIVING_PLAYERS );
+	for ( int i = 0; i < friends.Count(); ++i )
+	{
+		if ( friends[i]->IsBot() && friends[i]->entindex() < me->entindex() )
+			++slot;
+	}
+
+	Vector feet = leader->GetAbsOrigin();
+	// In the air (a host's hero jumps high): from the ground below them.
+	CNavArea *under = leader->GetLastKnownArea();
+	if ( under && under->IsOverlapping( feet, 50.0f ) && feet.z > under->GetZ( feet ) )
+		feet.z = under->GetZ( feet );
+
+	float yaw = leader->EyeAngles().y;
+	Vector vel = leader->GetAbsVelocity();
+	if ( vel.AsVector2D().IsLengthGreaterThan( 60.0f ) )
+		yaw = RAD2DEG( atan2f( vel.y, vel.x ) );
+	float side = ( slot % 2 ) ? 1.0f : -1.0f;
+	yaw += 180.0f + side * ( 35.0f + 20.0f * ( slot / 2 ) );
+	float range = libtf2_bot_follow_distance.GetFloat() + 50.0f * ( slot / 2 );
+	Vector spot = feet + Vector( cosf( DEG2RAD( yaw ) ) * range, sinf( DEG2RAD( yaw ) ) * range, 0.0f );
+
+	CNavArea *area = TheNavMesh->GetNearestNavArea( spot + Vector( 0, 0, HalfHumanHeight ), false, 250.0f, true, false );
+	if ( area )
+	{
+		Vector p;
+		area->GetClosestPointOnArea( spot, &p );
+		if ( fabsf( p.z - feet.z ) < 100.0f && ( p - spot ).AsVector2D().IsLengthLessThan( 150.0f ) )
+			return p;
+	}
+	return feet;
 }
 
 // The nearest living enemy player, or NULL.

@@ -95,6 +95,18 @@ ActionResult< CTFBot >	CTFBotSniperLurk::Update( CTFBot *me, float interval )
 			// just found our first sniper spot - update our home position
 			FindNewHome( me );
 		}
+#ifdef LIBTF2
+		// A host's world: overwatch moves with our human teammate.
+		else if ( !me->GetMyControlPoint() && !Libtf2NearestPrey( me ) )
+		{
+			CTFPlayer *leader = Libtf2Leader( me );
+			if ( leader && ( leader->GetAbsOrigin() - m_homePosition ).AsVector2D().IsLengthGreaterThan( 1100.0f )  &&
+				 Libtf2Every( me, 3.0f ) )
+			{
+				FindNewHome( me );
+			}
+		}
+#endif
 	}
 
 	// aim at bad guys

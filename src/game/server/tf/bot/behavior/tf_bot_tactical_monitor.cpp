@@ -17,6 +17,7 @@
 #include "bot/behavior/tf_bot_scenario_monitor.h"
 
 #include "bot/behavior/tf_bot_seek_and_destroy.h"
+#include "bot/behavior/tf_bot_libtf2_hunt.h"
 #include "bot/behavior/tf_bot_retreat_to_cover.h"
 #include "bot/behavior/tf_bot_taunt.h"
 #include "bot/behavior/tf_bot_get_health.h"
@@ -204,6 +205,23 @@ ActionResult< CTFBot >	CTFBotTacticalMonitor::Update( CTFBot *me, float interval
 		// clear stuck monitor so we dont jump when the preround elapses
 		me->GetLocomotionInterface()->ClearStuckStatus( "In preround" );
 	}
+
+#ifdef LIBTF2
+	// A goal from the host takes a bot of any class (a Medic, an Engineer ...)
+	// from its class's work until it's done (the classes that roam take their
+	// goals in their own SeekAndDestroy).
+	if ( !me->GetMyControlPoint() && ( me->IsPlayerClass( TF_CLASS_MEDIC ) || me->IsPlayerClass( TF_CLASS_ENGINEER ) ||
+		 me->IsPlayerClass( TF_CLASS_SNIPER ) || me->IsPlayerClass( TF_CLASS_SPY ) ) )
+	{
+		Vector goal;
+		if ( Libtf2Goal( me, &goal, NULL ) != TFBOT_LIBTF2_GOAL_NONE )
+		{
+			CTFBotSeekAndDestroy *go = new CTFBotSeekAndDestroy;
+			go->Libtf2GoalOnly();
+			return SuspendFor( go, "Going for the host's goal" );
+		}
+	}
+#endif
 
 	Action< CTFBot > *result = me->OpportunisticallyUseWeaponAbilities();
 	if ( result )
