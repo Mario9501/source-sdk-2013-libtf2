@@ -18,7 +18,9 @@
 #include "mathlib/math_pfns.h"
 
 // For MMX intrinsics
+#if defined( PLATFORM_INTEL )
 #include <xmmintrin.h>
+#endif
 
 // XXX remove me
 #undef clamp
@@ -115,6 +117,10 @@ FORCEINLINE float clamp( float val, float minVal, float maxVal )
 				_mm_load_ss(&val),
 				_mm_load_ss(&minVal) ),
 			_mm_load_ss(&maxVal) ) );
+#elif defined( PLATFORM_ARM )
+	// Match SSE max/min's second-operand behavior for NaNs and signed zero.
+	val = val > minVal ? val : minVal;
+	val = val < maxVal ? val : maxVal;
 #else
 	val = fpmax(minVal, val);
 	val = fpmin(maxVal, val);
@@ -1176,6 +1182,11 @@ FORCEINLINE int RoundFloatToInt(float f)
 {
 #if defined( PLATFORM_INTEL )
 	return _mm_cvtss_si32(_mm_load_ss(&f));
+#elif defined( PLATFORM_ARM )
+	// SSE conversion follows the current rounding mode; invalid input yields INT_MIN.
+	double rounded = nearbyint( double(f) );
+	return rounded >= -2147483648.0 && rounded < 2147483648.0
+		? static_cast<int>( rounded ) : (-2147483647 - 1);
 #elif defined( _X360 )
 #ifdef Assert
 	Assert( IsFPUControlWordSet() );
@@ -1203,7 +1214,11 @@ FORCEINLINE unsigned char RoundFloatToByte(float f)
 
 FORCEINLINE unsigned long RoundFloatToUnsignedLong(float f)
 {
-#if defined( _X360 )
+#if defined( PLATFORM_ARM )
+	double rounded = nearbyint( double(f) );
+	return rounded >= 0.0 && rounded < 18446744073709551616.0
+		? static_cast<unsigned long>( rounded ) : ~0UL;
+#elif defined( _X360 )
 #ifdef Assert
 	Assert( IsFPUControlWordSet() );
 #endif
@@ -2154,4 +2169,3 @@ inline bool AlmostEqual( const Vector &a, const Vector &b, int maxUlps = 10)
 
 
 #endif	// MATH_BASE_H
-

@@ -9,7 +9,7 @@
 #ifndef PLATFORM_H
 #define PLATFORM_H
 
-#if defined(__x86_64__) || defined(_WIN64)
+#if defined(__x86_64__) || defined(_WIN64) || defined(__aarch64__)
 #define PLATFORM_64BITS 1
 #endif
 
@@ -69,7 +69,12 @@
 #include <stdarg.h>
 #endif
 
+#if defined( OSX )
+#include <malloc/malloc.h>
+#include <mach/mach_time.h>
+#else
 #include <malloc.h>
+#endif
 #include <new>
 
 // need this for memset
@@ -487,7 +492,11 @@ typedef unsigned int *LPDWORD;
 	// On OSX, SIGTRAP doesn't really stop the thread cold when debugging.
 	// So if being debugged, use INT3 which is precise.
 #ifdef OSX
+#if defined(__aarch64__)
+#define DebuggerBreak() raise(SIGTRAP)
+#else
 #define DebuggerBreak()  if ( Plat_IsInDebugSession() ) { __asm ( "int $3" ); } else { raise(SIGTRAP); }
+#endif
 #else
 #define DebuggerBreak()  raise(SIGTRAP)
 #endif
@@ -915,11 +924,19 @@ static FORCEINLINE double fsel(double fComparand, double fValGE, double fLT)
 
 	inline void SetupFPUControlWord()
 	{
+#if defined(__aarch64__)
+		// AArch64 has no x87 precision mode. Preserve rounding, disable FP traps.
+		uint64 fpcr;
+		__asm__ __volatile__("mrs %0, fpcr" : "=r"(fpcr));
+		fpcr &= ~((uint64(0x1f) << 8) | (uint64(1) << 15));
+		__asm__ __volatile__("msr fpcr, %0" : : "r"(fpcr));
+#else
 		__volatile unsigned short int __cw;
 		__asm __volatile ("fnstcw %0" : "=m" (__cw));
 		__cw = __cw & 0x0FCC0;	// keep infinity control, keep rounding mode
 		__cw = __cw | 0x023F;	// set 53-bit, no exceptions
 		__asm __volatile ("fldcw %0" : : "m" (__cw));
+#endif
 	}
 
 #endif // _MSC_VER
@@ -1236,7 +1253,10 @@ PLATFORM_INTERFACE struct tm *		Plat_localtime( const time_t *timep, struct tm *
 
 inline uint64 Plat_Rdtsc()
 {
-#if defined( _X360 )
+#if defined( OSX ) && defined(__aarch64__)
+	// Monotonic mach ticks, NOT CPU cycles. Use mach_timebase_info for units.
+	return mach_absolute_time();
+#elif defined( _X360 )
 	return ( uint64 )__mftb32();
 #elif defined( _WIN64 )
 	return ( uint64 )__rdtsc();

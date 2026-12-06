@@ -111,7 +111,7 @@ namespace bitbuf
 	inline uint32 ZigZagEncode32(int32 n) 
 	{
 		// Note:  the right-shift must be arithmetic
-		return(n << 1) ^ (n >> 31);
+		return (static_cast<uint32>(n) << 1) ^ static_cast<uint32>(n >> 31);
 	}
 
 	inline int32 ZigZagDecode32(uint32 n) 
@@ -122,7 +122,7 @@ namespace bitbuf
 	inline uint64 ZigZagEncode64(int64 n) 
 	{
 		// Note:  the right-shift must be arithmetic
-		return(n << 1) ^ (n >> 63);
+		return (static_cast<uint64>(n) << 1) ^ static_cast<uint64>(n >> 63);
 	}
 
 	inline int64 ZigZagDecode64(uint64 n) 
@@ -390,6 +390,8 @@ inline void	bf_write::WriteOneBitAt( int iBit, int nValue )
 
 BITBUF_INLINE void bf_write::WriteUBitLong( unsigned int curData, int numbits, bool bCheckRange ) RESTRICT
 {
+	if ( numbits == 0 )
+		return;
 #ifdef _DEBUG
 	// Make sure it doesn't overflow.
 	if ( bCheckRange && numbits < 32 )
@@ -419,10 +421,10 @@ BITBUF_INLINE void bf_write::WriteUBitLong( unsigned int curData, int numbits, b
 	uint32 * RESTRICT pOut = &m_pData[iDWord];
 
 	// Rotate data into dword alignment
-	curData = (curData << iCurBitMasked) | (curData >> (32 - iCurBitMasked));
+	curData = (curData << iCurBitMasked) | (curData >> ((32 - iCurBitMasked) & 31));
 
 	// Calculate bitmasks for first and second word
-	unsigned int temp = 1 << (numbits-1);
+	unsigned int temp = 1U << (numbits-1);
 	unsigned int mask1 = (temp*2-1) << iCurBitMasked;
 	unsigned int mask2 = (temp-1) >> (31 - iCurBitMasked);
 	
@@ -786,14 +788,15 @@ BITBUF_INLINE unsigned int bf_read::ReadUBitLong( int numbits ) RESTRICT
 	m_iCurBit += numbits;
 	
 #if VALVE_LITTLE_ENDIAN
-	unsigned int bitmask = (2 << (numbits-1)) - 1;
+	unsigned int bitmask = (2U << (numbits-1)) - 1;
 #else
 	extern uint32 g_ExtraMasks[33];
 	unsigned int bitmask = g_ExtraMasks[numbits];
 #endif
 
 	unsigned int dw1 = LoadLittleDWord( (uint32* RESTRICT)m_pData, iWordOffset1 ) >> iStartBit;
-	unsigned int dw2 = LoadLittleDWord( (uint32* RESTRICT)m_pData, iWordOffset2 ) << (32 - iStartBit);
+	unsigned int dw2 = iStartBit == 0 ? 0 :
+		LoadLittleDWord( (uint32* RESTRICT)m_pData, iWordOffset2 ) << (32 - iStartBit);
 
 	return (dw1 | dw2) & bitmask;
 }
@@ -805,6 +808,4 @@ BITBUF_INLINE int bf_read::CompareBits( bf_read * RESTRICT other, int numbits ) 
 
 
 #endif
-
-
 

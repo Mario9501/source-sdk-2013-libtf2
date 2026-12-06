@@ -150,7 +150,8 @@ inline void ThreadPause()
 	#if defined( PLATFORM_INTEL )
 		__asm __volatile( "pause" );
 	#elif defined( PLATFORM_ARM )
-		pause();
+		// POSIX pause() sleeps until a signal; a spin-wait needs a CPU hint.
+		__asm__ __volatile__( "yield" );
 	#else
 		#error
 	#endif

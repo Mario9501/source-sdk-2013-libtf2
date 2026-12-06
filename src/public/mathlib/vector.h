@@ -24,7 +24,9 @@
 
 #ifndef _X360
 // For MMX intrinsics
+#if defined( PLATFORM_INTEL )
 #include <xmmintrin.h>
+#endif
 #endif
 
 #include "tier0/dbg.h"
@@ -232,8 +234,10 @@ public:
 
 
 #ifdef USE_M64S
+#if defined( PLATFORM_INTEL )
 	__m64 &AsM64() { return *(__m64*)&x; }
-	const __m64 &AsM64() const { return *(const __m64*)&x; } 
+	const __m64 &AsM64() const { return *(const __m64*)&x; }
+#endif
 #endif
 
 	// Setter
@@ -289,8 +293,10 @@ public:
 	void Init(int ix = 0, int iy = 0, int iz = 0, int iw = 0 );
 
 #ifdef USE_M64S
+#if defined( PLATFORM_INTEL )
 	__m64 &AsM64() { return *(__m64*)&x; }
-	const __m64 &AsM64() const { return *(const __m64*)&x; } 
+	const __m64 &AsM64() const { return *(const __m64*)&x; }
+#endif
 #endif
 
 	// Setter
@@ -2331,4 +2337,3 @@ inline bool Vector::IsLengthLessThan( float val ) const
 }
 
 #endif
-
