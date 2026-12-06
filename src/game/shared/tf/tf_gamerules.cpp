@@ -4664,6 +4664,12 @@ bool CTFGameRules::RoundCleanupShouldIgnore( CBaseEntity *pEnt )
 	if ( Q_strstr( pEnt->GetClassname(), "tf_weapon_" ) )
 		return true;
 
+#ifdef LIBTF2
+	// Host-owned entities (libtf2 targets) outlive round restarts.
+	if ( !Q_strncmp( pEnt->GetClassname(), "libtf2_", 7 ) )
+		return true;
+#endif
+
 	return BaseClass::RoundCleanupShouldIgnore( pEnt );
 }
 
