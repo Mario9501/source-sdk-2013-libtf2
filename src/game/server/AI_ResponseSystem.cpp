@@ -2858,6 +2858,12 @@ private:
 	char *m_pszScriptFile;
 };
 
+#ifdef LIBTF2
+// libtf2: how many times the instanced (custom) response systems were released, for
+// code that keeps pointers to them (CTFGameRules::InitCustomResponseRulesDicts).
+int g_nLibtf2ResponseSystemsReleased = 0;
+#endif
+
 //-----------------------------------------------------------------------------
 // Purpose: The default response system for expressive AIs
 //-----------------------------------------------------------------------------
@@ -2969,6 +2975,9 @@ private:
 
 	void ClearInstanced()
 	{
+#ifdef LIBTF2
+		g_nLibtf2ResponseSystemsReleased++;
+#endif
 		int c = m_InstancedSystems.Count();
 		for ( int i = c - 1 ; i >= 0; i-- )
 		{

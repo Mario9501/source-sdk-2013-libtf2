@@ -18656,9 +18656,10 @@ bool CTFGameRules::ShouldShowTeamGoal( void )
 #ifdef LIBTF2
 // libtf2 starts levels often (a host's level follows its player), and the response
 // systems below take over a second to build, from the same script, each time: they
-// are built once and kept.
+// are built once and kept, until the response system releases them (its shutdown).
+extern int g_nLibtf2ResponseSystemsReleased;
 static IResponseSystem *s_libtf2ResponseSystems[TF_CLASS_COUNT_ALL][MP_TF_CONCEPT_COUNT];
-static bool s_libtf2ResponseSystemsBuilt;
+static int s_libtf2ResponseSystemsBuilt = -1; // g_nLibtf2ResponseSystemsReleased when they were built
 #endif
 
 void CTFGameRules::ShutdownCustomResponseRulesDicts()
@@ -18708,7 +18709,7 @@ void CTFGameRules::InitCustomResponseRulesDicts()
 			// Name.
 			V_sprintf_safe( szName, "%s_%s\n", g_aPlayerClassNames_NonLocalized[iClass], g_pszMPConcepts[iConcept] );
 #ifdef LIBTF2
-			if ( s_libtf2ResponseSystemsBuilt )
+			if ( s_libtf2ResponseSystemsBuilt == g_nLibtf2ResponseSystemsReleased )
 			{
 				m_ResponseRules[iClass].m_ResponseSystems[iConcept] = s_libtf2ResponseSystems[iClass][iConcept];
 				continue;
@@ -18721,7 +18722,7 @@ void CTFGameRules::InitCustomResponseRulesDicts()
 		}		
 	}
 #ifdef LIBTF2
-	s_libtf2ResponseSystemsBuilt = true;
+	s_libtf2ResponseSystemsBuilt = g_nLibtf2ResponseSystemsReleased;
 #endif
 }
 
