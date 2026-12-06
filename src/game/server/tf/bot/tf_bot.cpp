@@ -11,6 +11,7 @@
 #include "tf_weapon_pipebomblauncher.h"
 #include "team_train_watcher.h"
 #include "tf_bot.h"
+#include "bot/behavior/tf_bot_libtf2.h"
 #include "tf_bot_manager.h"
 #include "tf_bot_vision.h"
 #include "tf_team.h"
@@ -1429,6 +1430,12 @@ void CTFBot::PhysicsSimulate( void )
 	// If we're dead, choose a new class.
 	// We need to do this outside of the behavior system, since changing class can
 	// sometimes force an immediate respawn, which will destroy the bot's existing actions out from under it.
+#ifdef LIBTF2
+	// A host's bot is who the host made it: it keeps its class (and so isn't
+	// respawned on the spot by choosing another).
+	if ( Libtf2Orders( this ) )
+		return;
+#endif
 	if ( !IsAlive() && !m_didReselectClass && tf_bot_keep_class_after_death.GetBool() == false && TFGameRules()->CanBotChangeClass( this ) )
 	{
 		if ( TFGameRules() && TFGameRules()->IsMannVsMachineMode() )
@@ -2722,14 +2729,24 @@ void CTFBot::OnWeaponFired( CBaseCombatCharacter *whoFired, CBaseCombatWeapon *w
 	if ( !whoFired || !whoFired->IsAlive() )
 		return;
 
-	if ( IsRangeGreaterThan( whoFired, tf_bot_notice_gunfire_range.GetFloat() ) )
+	float hearing = 1.0f;
+#ifdef LIBTF2
+	// A host's bot hears as far as the host gave it ears for.
+	const Libtf2BotOrders *orders = Libtf2Orders( this );
+	if ( orders && orders->hearing > 0.0f )
+	{
+		hearing = orders->hearing;
+	}
+#endif
+
+	if ( IsRangeGreaterThan( whoFired, hearing * tf_bot_notice_gunfire_range.GetFloat() ) )
 		return;
 
 	int noticeChance = 100;
 
 	if ( IsQuietWeapon( (CTFWeaponBase *)weapon ) )
 	{
-		if ( IsRangeGreaterThan( whoFired, tf_bot_notice_quiet_gunfire_range.GetFloat() ) )
+		if ( IsRangeGreaterThan( whoFired, hearing * tf_bot_notice_quiet_gunfire_range.GetFloat() ) )
 		{
 			// too far away to hear in any event
 			return;

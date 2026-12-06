@@ -11,6 +11,7 @@
 #include "tf_player.h"
 #include "tf_gamerules.h"
 #include "tf_obj_sentrygun.h"
+#include "bot/behavior/tf_bot_libtf2.h"
 
 ConVar tf_bot_choose_target_interval( "tf_bot_choose_target_interval", "0.3f", FCVAR_CHEAT, "How often, in seconds, a TFBot can reselect his target" );
 ConVar tf_bot_sniper_choose_target_interval( "tf_bot_sniper_choose_target_interval", "3.0f", FCVAR_CHEAT, "How often, in seconds, a zoomed-in Sniper can reselect his target" );
@@ -367,6 +368,19 @@ bool CTFBotVision::IsVisibleEntityNoticed( CBaseEntity *subject ) const
 {
 	CTFBot *me = (CTFBot *)GetBot()->GetEntity();
 
+#ifdef LIBTF2
+	// A player the host says is hard to see (in the dark, sneaking) is seen from
+	// a part of the bot's sight range only.
+	if ( subject->IsPlayer() && me->IsEnemy( subject ) && subject->entindex() <= MAX_PLAYERS )
+	{
+		const float visibility = 1.0f - g_libtf2Concealment[ subject->entindex() ];
+		if ( visibility < 1.0f && me->IsRangeGreaterThan( subject, visibility * GetMaxVisionRange() ) )
+		{
+			return false;
+		}
+	}
+#endif
+
 	if ( subject->IsPlayer() && me->IsEnemy( subject ) )
 	{
 		CTFPlayer *player = static_cast< CTFPlayer * >( subject );
@@ -479,6 +493,14 @@ float CTFBotVision::GetMaxVisionRange( void ) const
 {
 	CTFBot *me = (CTFBot *)GetBot();
 
+#ifdef LIBTF2
+	const Libtf2BotOrders *orders = Libtf2Orders( me );
+	if ( orders && orders->sightRange > 0.0f )
+	{
+		return orders->sightRange;
+	}
+#endif
+
 	if ( me->GetMaxVisionRangeOverride() > 0.0f )
 	{
 		// designer specified vision range
@@ -488,3 +510,19 @@ float CTFBotVision::GetMaxVisionRange( void ) const
 	// long range, particularly for snipers
 	return 6000.0f;
 }
+
+
+#ifdef LIBTF2
+//------------------------------------------------------------------------------------------
+// A host's bot has the field of view the host gave it.
+float CTFBotVision::GetDefaultFieldOfView( void ) const
+{
+	CTFBot *me = (CTFBot *)GetBot();
+	const Libtf2BotOrders *orders = Libtf2Orders( me );
+	if ( orders && orders->sightAngle > 0.0f )
+	{
+		return orders->sightAngle;
+	}
+	return IVision::GetDefaultFieldOfView();
+}
+#endif

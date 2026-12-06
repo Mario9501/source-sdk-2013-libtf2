@@ -36,7 +36,8 @@ public:
 	virtual QueryResultType	ShouldRetreat( const INextBot *me ) const;
 	virtual QueryResultType ShouldHurry( const INextBot *me ) const;
 
-	// What it is about, for the host's display: "Goal", "Follow", "Guard", "Patrol", "Stroll", "Flee", "Hunt".
+	// What it is about, for the host's display: "Goal", "Follow", "Guard", "Patrol", "Stroll", "Stand", "Flee",
+	// "Hunt", "Prowl", "Search", "Investigate", "Idle".
 	virtual const char *GetName( void ) const	{ return m_name; }
 
 private:
@@ -44,9 +45,10 @@ private:
 	void MoveTo( CTFBot *me, const Vector &seek, bool exact );
 	// At a place it keeps (within reach of it, more once it has stopped there)?
 	bool IsAt( CTFBot *me, const Vector &spot, float reach, float slack );
-	void LookAbout( CTFBot *me );
+	void LookAbout( CTFBot *me, bool keenly = false );
 	void SetPace( CTFBot *me, bool calm );
-	bool PickStroll( CTFBot *me, const Libtf2BotOrders *orders );
+	// Somewhere on the nav mesh about a place.
+	bool PickSpot( CTFBot *me, const Vector &center, float radius, Vector *spot );
 
 	const char *m_name;
 	bool m_untilReleased;
@@ -60,8 +62,16 @@ private:
 	bool m_waiting;               // stopped at its place
 	bool m_arrived;               // told the host it got to its goal
 	int m_goalSerial;             // the goal that was for
-	bool m_knewThreat;
 	CountdownTimer m_lookTimer;
+
+	bool m_wasAttacking;          // suspended for a fight
+	Vector m_searchPos;           // where it lost its enemy, or heard something
+	Vector m_searchSpot;          // where about there it is looking now
+	bool m_searching;
+	CountdownTimer m_searchStepTimer;
+	Vector m_prowlSpot;           // where a hunter is prowling to
+	bool m_prowling;
+	CountdownTimer m_prowlTimer;
 	CountdownTimer m_stuckReportTimer;
 
 	Vector m_stroll;              // where a civilian is strolling to

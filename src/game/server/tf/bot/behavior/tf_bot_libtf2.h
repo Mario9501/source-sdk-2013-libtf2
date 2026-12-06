@@ -40,6 +40,30 @@ enum
 	TFBOT_LIBTF2_STANCE_DEFENSIVE = 2,  // fights what comes near (it, its leader, its place) and doesn't chase
 	TFBOT_LIBTF2_STANCE_PASSIVE = 3,    // never attacks
 };
+// How much a bot knows of its enemies (LibTF2BotAlert).
+enum
+{
+	TFBOT_LIBTF2_ALERT_UNAWARE = 0,    // nothing is the matter
+	TFBOT_LIBTF2_ALERT_SUSPICIOUS = 1, // it heard something and looks into it
+	TFBOT_LIBTF2_ALERT_ALERT = 2,      // it sees an enemy, or did a moment ago
+	TFBOT_LIBTF2_ALERT_SEARCHING = 3,  // it lost its enemy and looks for them
+};
+// LibTF2BotFlags.
+enum
+{
+	TFBOT_LIBTF2_NO_CATCH_UP = 1 << 0,
+	TFBOT_LIBTF2_ALWAYS_CRIT = 1 << 1,
+	TFBOT_LIBTF2_BOSS = 1 << 2,
+	TFBOT_LIBTF2_MELEE_WHEN_CALM = 1 << 3,
+	TFBOT_LIBTF2_TRACKER = 1 << 4,
+};
+// LibTF2BotRespawn.
+enum
+{
+	TFBOT_LIBTF2_RESPAWN_DEFAULT = 0, // TF2's own bots and companions come back, the rest stay dead
+	TFBOT_LIBTF2_RESPAWN_ALWAYS = 1,
+	TFBOT_LIBTF2_RESPAWN_NEVER = 2,
+};
 #define TFBOT_LIBTF2_ROUTE_MAX 32
 
 struct Libtf2BotOrders
@@ -60,6 +84,24 @@ struct Libtf2BotOrders
 	Vector goalPos;
 	EHANDLE goalTarget;
 	float paceNow;         // what its legs go by this tick (CTFBotLocomotion::GetRunSpeed); 0 or 1: all it has
+
+	// Its senses, and what kind of enemy it is.
+	float sightRange;      // how far it sees; 0: TF2's (6000)
+	float sightAngle;      // its field of view in degrees; 0: TF2's (90)
+	float hearing;         // how far it hears, as a part of TF2's ranges; 0: 1
+	float searchTime;      // how long it looks for an enemy it lost; 0: 10 s; < 0: it doesn't
+	int weapons;           // LibTF2BotWeapons
+	int respawn;           // TFBOT_LIBTF2_RESPAWN_*
+	int health;            // 0: its class's
+	float scale;           // 0: 1
+	bool spawned;          // it has been alive
+
+	// What it knows (libtf2_bots_think keeps it).
+	int alert;             // TFBOT_LIBTF2_ALERT_*
+	EHANDLE alertEntity;
+	Vector noisePos;       // something it heard and hasn't looked into
+	float noiseTime;       // when; 0: nothing
+	float searchUntil;     // looking for an enemy it lost until then
 };
 extern Libtf2BotOrders g_libtf2BotOrders[ MAX_PLAYERS + 1 ];
 
@@ -68,8 +110,11 @@ extern Libtf2BotOrders g_libtf2BotOrders[ MAX_PLAYERS + 1 ];
 extern bool g_libtf2BotObjectiveActive[ TF_TEAM_COUNT ];
 extern Vector g_libtf2BotObjective[ TF_TEAM_COUNT ];
 extern ConVar libtf2_bot_follow_distance;
+// How hidden each player is from bots (1 - libtf2_player_set_visibility): they are
+// seen from the rest of a bot's sight range only. 0: as TF2.
+extern float g_libtf2Concealment[ MAX_PLAYERS + 1 ];
 
-// The host hears of it (LIBTF2_EVENT_BOT): "arrived", "waypoint", "threat", "stuck".
+// The host hears of it (LIBTF2_EVENT_BOT): "arrived", "waypoint", "stuck".
 void Libtf2BotReport( CTFBot *me, const char *what, int extra );
 
 // The bot's orders, or NULL if the host gave it none.
@@ -207,6 +252,21 @@ inline Vector Libtf2FollowSpot( CTFBot *me, CTFPlayer *leader )
 	return feet;
 }
 
+// Whether a bot that died comes back.
+inline bool Libtf2Respawns( const Libtf2BotOrders *orders )
+{
+	if ( orders->respawn == TFBOT_LIBTF2_RESPAWN_ALWAYS )
+		return true;
+	if ( orders->respawn == TFBOT_LIBTF2_RESPAWN_NEVER )
+		return false;
+	return orders->role == TFBOT_LIBTF2_ROLE_PLAYER || orders->role == TFBOT_LIBTF2_ROLE_COMPANION;
+}
+
+inline float Libtf2SearchTime( const Libtf2BotOrders *orders )
+{
+	return orders->searchTime == 0.0f ? 10.0f : MAX( orders->searchTime, 0.0f );
+}
+
 // How far from its post a guard fights (and a civilian strolls).
 inline float Libtf2Radius( const Libtf2BotOrders *orders )
 {
@@ -248,6 +308,26 @@ inline bool Libtf2ShouldEngage( CTFBot *me, const Vector &there )
 		return true;
 	// A teammate takes on what threatens the group, not what's far off.
 	return ( there - leader->GetAbsOrigin() ).IsLengthLessThan( 1500.0f ) || me->IsRangeLessThan( there, 400.0f );
+}
+
+// Whether the bot goes to look into something it heard at a place.
+inline bool Libtf2ShouldInvestigate( CTFBot *me, const Vector &there )
+{
+	const int stance = Libtf2Stance( me );
+	if ( stance == TFBOT_LIBTF2_STANCE_PASSIVE )
+		return false;
+	Vector goal;
+	if ( Libtf2Goal( me, &goal, NULL ) != TFBOT_LIBTF2_GOAL_NONE )
+		return false; // it has something to do
+	if ( stance == TFBOT_LIBTF2_STANCE_AGGRESSIVE )
+		return true;
+	const Libtf2BotOrders *orders = Libtf2Orders( me );
+	if ( orders && orders->role == TFBOT_LIBTF2_ROLE_GUARD )
+		return ( there - orders->home ).IsLengthLessThan( 1.25f * Libtf2Radius( orders ) );
+	CTFPlayer *leader = Libtf2Leader( me );
+	if ( leader )
+		return ( there - leader->GetAbsOrigin() ).IsLengthLessThan( 800.0f );
+	return me->IsRangeLessThan( there, 1500.0f );
 }
 
 // Whether a bot giving chase lets its enemy go: one that fetches something

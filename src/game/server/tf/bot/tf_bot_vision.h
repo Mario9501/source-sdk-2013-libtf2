@@ -30,6 +30,9 @@ public:
 	virtual bool IsVisibleEntityNoticed( CBaseEntity *subject ) const;		// return true if we 'notice' the subject, even though we have LOS to it
 
 	virtual float GetMaxVisionRange( void ) const;				// return maximum distance vision can reach
+#ifdef LIBTF2
+	virtual float GetDefaultFieldOfView( void ) const;
+#endif
 	virtual float GetMinRecognizeTime( void ) const;			// return VISUAL reaction time
 
 private:

@@ -28,7 +28,10 @@ CTFBotLibtf2Role::CTFBotLibtf2Role( float duration, bool untilReleased )
 	m_waiting = false;
 	m_arrived = false;
 	m_goalSerial = 0;
-	m_knewThreat = false;
+	m_wasAttacking = false;
+	m_searching = false;
+	m_prowling = false;
+	m_searchPos = m_searchSpot = m_prowlSpot = vec3_origin;
 	m_strolling = false;
 	m_stroll = vec3_origin;
 	m_fleeSpot = vec3_origin;
@@ -77,14 +80,14 @@ bool CTFBotLibtf2Role::IsAt( CTFBot *me, const Vector &spot, float reach, float 
 
 //---------------------------------------------------------------------------------------------
 // Standing at its place: a look this way and that now and then.
-void CTFBotLibtf2Role::LookAbout( CTFBot *me )
+void CTFBotLibtf2Role::LookAbout( CTFBot *me, bool keenly )
 {
 	if ( m_lookTimer.HasStarted() && !m_lookTimer.IsElapsed() )
 		return;
-	m_lookTimer.Start( RandomFloat( 3.0f, 7.0f ) );
+	m_lookTimer.Start( keenly ? RandomFloat( 1.0f, 2.0f ) : RandomFloat( 3.0f, 7.0f ) );
 	const float yaw = RandomFloat( -180.0f, 180.0f );
 	Vector ahead( cosf( DEG2RAD( yaw ) ), sinf( DEG2RAD( yaw ) ), 0.0f );
-	me->GetBodyInterface()->AimHeadTowards( me->EyePosition() + 500.0f * ahead, IBody::BORING, 1.0f, NULL, "Looking about" );
+	me->GetBodyInterface()->AimHeadTowards( me->EyePosition() + 500.0f * ahead, keenly ? IBody::IMPORTANT : IBody::BORING, 1.0f, NULL, "Looking about" );
 }
 
 
@@ -125,22 +128,22 @@ void CTFBotLibtf2Role::MoveTo( CTFBot *me, const Vector &seek, bool exact )
 
 
 //---------------------------------------------------------------------------------------------
-// Somewhere on the nav mesh about a civilian's place to stroll to next.
-bool CTFBotLibtf2Role::PickStroll( CTFBot *me, const Libtf2BotOrders *orders )
+// Somewhere on the nav mesh about a place (a civilian's next stroll, where to
+// look for a lost enemy, where a hunter prowls to).
+bool CTFBotLibtf2Role::PickSpot( CTFBot *me, const Vector &center, float radius, Vector *out )
 {
-	const float radius = Libtf2Radius( orders );
 	for ( int tries = 0; tries < 4; ++tries )
 	{
 		const float yaw = RandomFloat( -180.0f, 180.0f ), range = radius * RandomFloat( 0.3f, 1.0f );
-		Vector spot = orders->home + Vector( cosf( DEG2RAD( yaw ) ) * range, sinf( DEG2RAD( yaw ) ) * range, 0.0f );
+		Vector spot = center + Vector( cosf( DEG2RAD( yaw ) ) * range, sinf( DEG2RAD( yaw ) ) * range, 0.0f );
 		CNavArea *area = TheNavMesh->GetNearestNavArea( spot + Vector( 0, 0, HalfHumanHeight ), false, 200.0f, true, false );
 		if ( !area || area->IsUnderwater() || !me->GetLocomotionInterface()->IsAreaTraversable( area ) )
 			continue;
 		Vector p;
 		area->GetClosestPointOnArea( spot, &p );
-		if ( ( p - orders->home ).IsLengthGreaterThan( radius + 100.0f ) || fabsf( p.z - orders->home.z ) > 200.0f )
+		if ( ( p - center ).IsLengthGreaterThan( radius + 100.0f ) || fabsf( p.z - center.z ) > 200.0f )
 			continue;
-		m_stroll = p;
+		*out = p;
 		return true;
 	}
 	return false;
@@ -182,23 +185,14 @@ ActionResult< CTFBot >	CTFBotLibtf2Role::Update( CTFBot *me, float interval )
 		return Continue();
 	}
 
+	const float now = gpGlobals->curtime;
+	const bool calm = !orders || orders->alert == TFBOT_LIBTF2_ALERT_UNAWARE;
 	const CKnownEntity *threat = me->GetVisionInterface()->GetPrimaryKnownThreat();
-	if ( threat && threat->GetEntity() && !threat->IsObsolete() )
+	if ( threat && threat->GetEntity() && !threat->IsObsolete() && Libtf2ShouldEngage( me, threat->GetLastKnownPosition() ) )
 	{
-		if ( !m_knewThreat )
-		{
-			m_knewThreat = true;
-			Libtf2BotReport( me, "threat", threat->GetEntity()->entindex() );
-		}
-		if ( Libtf2ShouldEngage( me, threat->GetLastKnownPosition() ) )
-		{
-			m_waiting = false;
-			return SuspendFor( new CTFBotAttack, "Going after an enemy" );
-		}
-	}
-	else
-	{
-		m_knewThreat = false;
+		m_waiting = false;
+		m_wasAttacking = true;
+		return SuspendFor( new CTFBotAttack, "Going after an enemy" );
 	}
 
 	// A goal of the moment comes before the role.
@@ -232,12 +226,71 @@ ActionResult< CTFBot >	CTFBotLibtf2Role::Update( CTFBot *me, float interval )
 		return Continue();
 	}
 
+	// It lost its enemy: a look about where they were last, for a while.
+	if ( orders && orders->searchUntil > now && Libtf2ShouldEngage( me, m_searchPos ) )
+	{
+		m_name = "Search";
+		SetPace( me, false );
+		m_waiting = false;
+		if ( !m_searching || m_searchStepTimer.IsElapsed() || IsAt( me, m_searchSpot, 50.0f, 50.0f ) )
+		{
+			if ( !PickSpot( me, m_searchPos, 300.0f, &m_searchSpot ) )
+				m_searchSpot = m_searchPos;
+			m_searching = true;
+			m_searchStepTimer.Start( 4.0f );
+			m_path.Invalidate();
+		}
+		MoveTo( me, m_searchSpot, false );
+		LookAbout( me, true );
+		return Continue();
+	}
+	if ( orders )
+	{
+		orders->searchUntil = MIN( orders->searchUntil, now );
+	}
+	m_searching = false;
+
+	// It heard something: those whose business it is go and look; the rest glance that way.
+	if ( orders && orders->noiseTime > 0.0f )
+	{
+		const Vector noise = orders->noisePos;
+		if ( now - orders->noiseTime > 20.0f )
+		{
+			orders->noiseTime = 0.0f;
+		}
+		else if ( Libtf2ShouldInvestigate( me, noise ) )
+		{
+			m_name = "Investigate";
+			SetPace( me, false );
+			m_waiting = false;
+			const bool sees = me->IsRangeLessThan( noise, 150.0f ) && me->GetVisionInterface()->IsAbleToSee( noise + Vector( 0, 0, HalfHumanHeight ), IVision::USE_FOV );
+			if ( me->IsRangeLessThan( noise, 90.0f ) || sees )
+			{
+				// Nothing there: a look about the place before it lets the matter rest.
+				orders->noiseTime = 0.0f;
+				m_searchPos = noise;
+				orders->searchUntil = now + 0.5f * Libtf2SearchTime( orders );
+			}
+			else
+			{
+				MoveTo( me, noise, false );
+			}
+			return Continue();
+		}
+		else
+		{
+			me->GetBodyInterface()->AimHeadTowards( noise + Vector( 0, 0, HumanEyeHeight ), IBody::IMPORTANT, 1.0f, NULL, "What was that?" );
+			if ( now - orders->noiseTime > 3.0f )
+				orders->noiseTime = 0.0f;
+		}
+	}
+
 	switch ( role )
 	{
 	case TFBOT_LIBTF2_ROLE_GUARD:
 		{
 			m_name = "Guard";
-			SetPace( me, !m_knewThreat );
+			SetPace( me, calm );
 			if ( IsAt( me, orders->home, 40.0f, 110.0f ) )
 			{
 				m_waiting = true;
@@ -252,7 +305,7 @@ ActionResult< CTFBot >	CTFBotLibtf2Role::Update( CTFBot *me, float interval )
 	case TFBOT_LIBTF2_ROLE_PATROL:
 		{
 			m_name = "Patrol";
-			SetPace( me, !m_knewThreat );
+			SetPace( me, calm );
 			if ( orders->routeCount <= 0 )
 			{
 				LookAbout( me );
@@ -330,7 +383,7 @@ ActionResult< CTFBot >	CTFBotLibtf2Role::Update( CTFBot *me, float interval )
 						LookAbout( me );
 					return Continue();
 				}
-				if ( !PickStroll( me, orders ) )
+				if ( !PickSpot( me, orders->home, Libtf2Radius( orders ), &m_stroll ) )
 				{
 					m_idleTimer.Start( 2.0f );
 					return Continue();
@@ -347,6 +400,25 @@ ActionResult< CTFBot >	CTFBotLibtf2Role::Update( CTFBot *me, float interval )
 	// with no one to stay with: wherever they are); else our place by the leader.
 	CTFPlayer *leader = Libtf2Leader( me );
 	CTFPlayer *prey = Libtf2Stance( me ) == TFBOT_LIBTF2_STANCE_PASSIVE ? NULL : Libtf2NearestPrey( me );
+	if ( prey && role == TFBOT_LIBTF2_ROLE_HUNTER && !( orders->flags & TFBOT_LIBTF2_TRACKER ) )
+	{
+		// A hunter knows only roughly where its prey is: it prowls that way, and
+		// what it sees and hears does the rest.
+		m_name = "Prowl";
+		SetPace( me, true );
+		m_waiting = false;
+		if ( !m_prowling || m_prowlTimer.IsElapsed() || IsAt( me, m_prowlSpot, 60.0f, 60.0f ) )
+		{
+			if ( !PickSpot( me, prey->GetAbsOrigin(), 700.0f, &m_prowlSpot ) )
+				m_prowlSpot = prey->GetAbsOrigin();
+			m_prowling = true;
+			m_prowlTimer.Start( 15.0f );
+			m_path.Invalidate();
+		}
+		MoveTo( me, m_prowlSpot, false );
+		return Continue();
+	}
+	m_prowling = false;
 	if ( prey && ( !leader || me->IsRangeLessThan( prey, 2000.0f ) ) && ( role != TFBOT_LIBTF2_ROLE_COMPANION || Libtf2ShouldEngage( me, prey->GetAbsOrigin() ) ) )
 	{
 		m_name = "Hunt";
@@ -395,6 +467,18 @@ ActionResult< CTFBot > CTFBotLibtf2Role::OnResume( CTFBot *me, Action< CTFBot > 
 {
 	m_path.Invalidate();
 	m_waiting = false;
+	if ( m_wasAttacking )
+	{
+		// The fight is over, or the enemy lost: a look about where it ended.
+		m_wasAttacking = false;
+		Libtf2BotOrders *orders = Libtf2Orders( me );
+		if ( orders && Libtf2SearchTime( orders ) > 0.0f && me->IsAlive() )
+		{
+			m_searchPos = me->GetAbsOrigin();
+			m_searching = false;
+			orders->searchUntil = gpGlobals->curtime + Libtf2SearchTime( orders );
+		}
+	}
 	return Continue();
 }
 

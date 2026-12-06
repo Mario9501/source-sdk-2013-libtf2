@@ -3253,6 +3253,15 @@ bool CTFPlayer::IsReadyToSpawn( void )
 		return false;
 	}
 
+#ifdef LIBTF2
+	// A host's bot that dies for good (libtf2/bots.h).
+	extern bool Libtf2PlayerStaysDead( CBasePlayer *pPlayer );
+	if ( Libtf2PlayerStaysDead( this ) )
+	{
+		return false;
+	}
+#endif
+
 #ifdef TF_RAID_MODE
 	if ( GetTeamNumber() == TF_TEAM_RED )
 	{
