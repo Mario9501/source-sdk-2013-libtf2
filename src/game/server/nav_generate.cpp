@@ -3415,6 +3415,10 @@ void CNavMesh::AddWalkableSeeds( void )
 /**
  * Initiate the generation process
  */
+#ifdef LIBTF2
+ConVar libtf2_nav_quick( "libtf2_nav_quick", "1", FCVAR_NONE, "Skip the nav mesh analysis phases when generating (libtf2 hosts)" );
+#endif
+
 void CNavMesh::BeginGeneration( bool incremental )
 {
 	IGameEvent *event = gameeventmanager->CreateEvent( "nav_generate" );
@@ -3707,7 +3711,15 @@ bool CNavMesh::UpdateGeneration( float maxTime )
 				}
 			}
 
+#ifdef LIBTF2
+			// Hosts generate meshes while the game runs: skip the analysis
+			// (hiding/encounter/sniper spots, area-to-area visibility), which
+			// is quadratic in the number of areas. Without visibility data an
+			// area counts as potentially visible (see CNavArea).
+			m_generationState = libtf2_nav_quick.GetBool() ? FIND_EARLIEST_OCCUPY_TIMES : FIND_HIDING_SPOTS;
+#else
 			m_generationState = FIND_HIDING_SPOTS;
+#endif
 			m_generationIndex = 0;
 			return true;
 		}

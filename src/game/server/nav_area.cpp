@@ -5722,6 +5722,15 @@ bool CNavArea::IsPotentiallyVisible( const CNavArea *viewedArea ) const
 		return true;
 	}
 
+#ifdef LIBTF2
+	// No visibility data (generated without analysis): assume visible and
+	// let callers do the actual line-of-sight test.
+	if ( m_potentiallyVisibleAreas.Count() == 0 && !m_inheritVisibilityFrom.area )
+	{
+		return true;
+	}
+#endif
+
 	// normal visibility check
 	for ( int i=0; i<m_potentiallyVisibleAreas.Count(); ++i )
 	{
