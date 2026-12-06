@@ -1302,3 +1302,19 @@ CON_COMMAND( getpos, "dump position and angles to the console" )
 	Warning( "%s %f %f %f\n", pCommand2, angles.x, angles.y, angles.z );
 }
 
+#ifdef LIBTF2
+//-----------------------------------------------------------------------------
+// libtf2: the host draws the world, so SetUpViews doesn't run. The camera it
+// draws with, kept as SetUpViews keeps it, for what TF2's HUD reads through
+// MainViewOrigin() and MainViewAngles() (the damage indicator's arcs, the line
+// of sight to damage numbers).
+//-----------------------------------------------------------------------------
+DLL_EXPORT void Libtf2SetMainView( const float *origin, const float *angles )
+{
+	g_vecPrevRenderOrigin = g_vecRenderOrigin;
+	g_vecPrevRenderAngles = g_vecRenderAngles;
+	g_vecRenderOrigin.Init( origin[0], origin[1], origin[2] );
+	g_vecRenderAngles.Init( angles[0], angles[1], angles[2] );
+	ComputeCameraVariables( g_vecRenderOrigin, g_vecRenderAngles, &g_vecVForward, &g_vecVRight, &g_vecVUp, &g_matCamInverse );
+}
+#endif
