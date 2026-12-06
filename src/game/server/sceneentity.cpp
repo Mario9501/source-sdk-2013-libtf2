@@ -39,6 +39,14 @@
 #include "npc_alyx_episodic.h"
 #endif // HL2_EPISODIC
 
+#ifdef LIBTF2
+// libtf2: no TF2 client draws its hosts' players, so the server animates faces
+// (multiplayer scenes leave expressions and flex animation to the client).
+#define LIBTF2_SERVER_FACES true
+#else
+#define LIBTF2_SERVER_FACES false
+#endif
+
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
 
@@ -2959,7 +2967,7 @@ void CSceneEntity::StartEvent( float currenttime, CChoreoScene *scene, CChoreoEv
 		break;
 	case CChoreoEvent::EXPRESSION:
 		{
-			if ( pActor && !IsMultiplayer() )
+			if ( pActor && ( !IsMultiplayer() || LIBTF2_SERVER_FACES ) )
 			{
 				DispatchStartExpression( scene, pActor, event );
 			}
@@ -2967,7 +2975,7 @@ void CSceneEntity::StartEvent( float currenttime, CChoreoScene *scene, CChoreoEv
 		break;
 	case CChoreoEvent::FLEXANIMATION:
 		{
-			if ( pActor && !IsMultiplayer() )
+			if ( pActor && ( !IsMultiplayer() || LIBTF2_SERVER_FACES ) )
 			{
 				DispatchStartFlexAnimation( scene, pActor, event );
 			}
@@ -3253,7 +3261,7 @@ void CSceneEntity::EndEvent( float currenttime, CChoreoScene *scene, CChoreoEven
 	{
 	case CChoreoEvent::EXPRESSION:
 		{
-			if ( pActor && !IsMultiplayer() )
+			if ( pActor && ( !IsMultiplayer() || LIBTF2_SERVER_FACES ) )
 			{
 				DispatchEndExpression( scene, pActor, event );
 			}
@@ -3269,7 +3277,7 @@ void CSceneEntity::EndEvent( float currenttime, CChoreoScene *scene, CChoreoEven
 		break;
 	case CChoreoEvent::FLEXANIMATION:
 		{
-			if ( pActor && !IsMultiplayer() )
+			if ( pActor && ( !IsMultiplayer() || LIBTF2_SERVER_FACES ) )
 			{
 				DispatchEndFlexAnimation( scene, pActor, event );
 			}

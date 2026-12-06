@@ -2224,6 +2224,12 @@ Vector CTFPlayer::EstimateProjectileImpactPosition( float pitch, float yaw, floa
 //-----------------------------------------------------------------------------
 bool CTFPlayer::ProcessSceneEvent( CSceneEventInfo *info, CChoreoScene *scene, CChoreoEvent *event )
 {
+#ifdef LIBTF2
+	// libtf2's server plays faces, as TF2's client would (sceneentity.cpp).
+	if ( event->GetType() == CChoreoEvent::EXPRESSION || event->GetType() == CChoreoEvent::FLEXANIMATION )
+		return BaseClass::ProcessSceneEvent( info, scene, event );
+#endif
+
 	// TF Players only process scene events on the server while running taunts
 	if ( !IsTaunting() )
 		return false;

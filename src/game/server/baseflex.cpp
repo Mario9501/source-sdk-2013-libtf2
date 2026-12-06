@@ -1206,7 +1206,13 @@ LocalFlexController_t CBaseFlex::FlexControllerLocalToGlobal( const flexsettingh
 const void *CBaseFlex::FindSceneFile( const char *filename )
 {
 	// Ask manager to get the globally cached scene instead.
+#ifdef LIBTF2
+	// libtf2's server plays faces (sceneentity.cpp): it loads the expression
+	// files (expressions/*.vfe) the client would have, once, when first used.
+	return g_FlexSceneFileManager.FindSceneFile( this, filename, true );
+#else
 	return g_FlexSceneFileManager.FindSceneFile( this, filename, false );
+#endif
 }
 
 ConVar	ai_expression_optimization( "ai_expression_optimization", "0", FCVAR_NONE, "Disable npc background expressions when you can't see them." );
