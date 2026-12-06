@@ -11835,3 +11835,21 @@ static void cc_helpme_released( const CCommand &args )
 	engine->ServerCmdKeyValues( kv );
 }
 static ConCommand helpme_released( "-helpme", cc_helpme_released );
+
+#ifdef LIBTF2
+//-----------------------------------------------------------------------------
+// libtf2: the host draws the world, so the client's render stage, where its
+// entities think (OnRenderStart), doesn't run. What the local player's think
+// does for TF2's HUD runs from libtf2's engine host each HUD frame instead:
+// who the player is aiming at (the target ID: a teammate's name and health,
+// an enemy's name, a building's state).
+//-----------------------------------------------------------------------------
+DLL_EXPORT void Libtf2LocalPlayerThink( void )
+{
+	C_TFPlayer *pPlayer = C_TFPlayer::GetLocalTFPlayer();
+	if ( pPlayer )
+	{
+		pPlayer->UpdateIDTarget();
+	}
+}
+#endif
