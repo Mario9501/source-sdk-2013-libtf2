@@ -55,6 +55,13 @@ public:
 	bool				CanPerformBackstabAgainstTarget( CTFPlayer *pTarget );		// "backstab" sometimes means "frontstab"
 	bool				IsBehindAndFacingTarget( CTFPlayer *pTarget );
 	bool				IsBackstab( void ) { return (m_hBackstabVictim.Get() != NULL); }
+#if defined( LIBTF2 ) && !defined( CLIENT_DLL )
+	// libtf2: a host's creature (libtf2_target with a facing) stabbed from behind.
+	bool				IsTargetBackstab( void ) { return (m_hLibtf2BackstabTarget.Get() != NULL); }
+	bool				CanBackstabHostTarget( CBaseEntity *pTarget );
+#else
+	bool				IsTargetBackstab( void ) { return false; }
+#endif
 	void				BackstabBlocked( void );
 	bool				ShouldDisguiseOnBackstab( void );
 	void				DisguiseOnKill();
@@ -90,6 +97,9 @@ private:
 	float				m_flBlockedTime;
 	bool				m_bAllowHolsterBecauseForced;
 	CHandle<CTFPlayer>	m_hBackstabVictim;
+#if defined( LIBTF2 ) && !defined( CLIENT_DLL )
+	EHANDLE				m_hLibtf2BackstabTarget;
+#endif
 	CNetworkVar( bool,	m_bReadyToBackstab );
 	CNetworkVar( bool,	m_bKnifeExists );
 	CNetworkVar( float, m_flKnifeRegenerateDuration );

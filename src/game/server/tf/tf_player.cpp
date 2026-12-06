@@ -4377,7 +4377,13 @@ bool CTFPlayer::ItemsMatch( TFPlayerClassData_t *pData, CEconItemView *pCurWeapo
 	if ( bHasNonBaseWeapon )
 	{
 		// If the item isn't the one we're supposed to have, nuke it
-		if ( pCurWeaponItem->GetItemID() != pNewWeaponItem->GetItemID() )
+		if ( pCurWeaponItem->GetItemID() != pNewWeaponItem->GetItemID()
+#ifdef LIBTF2
+			// libtf2 hosts' items have no inventory id: told apart by definition
+			// (a Dead Ringer replacing the stock watch, both tf_weapon_invis).
+			 || ( pNewWeaponItem->GetItemID() == INVALID_ITEM_ID && pCurWeaponItem->GetItemDefIndex() != pNewWeaponItem->GetItemDefIndex() )
+#endif
+			 )
 		{
 			/*
 			Msg("Removing %s because its global index (%d) doesn't match the loadout's (%d)\n", pWeapon->GetDebugName(), 

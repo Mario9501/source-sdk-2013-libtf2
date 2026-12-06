@@ -184,6 +184,9 @@ void CTFKnife::PrimaryAttack( void )
 	m_iWeaponMode = TF_WEAPON_PRIMARY_MODE;
 
 	m_hBackstabVictim = NULL;
+#if defined( LIBTF2 ) && !defined( CLIENT_DLL )
+	m_hLibtf2BackstabTarget = NULL;
+#endif
 	int iBackstabVictimHealth = 0;
 	int nBackStabVictimRuneType = 0;
 
@@ -212,6 +215,12 @@ void CTFKnife::PrimaryAttack( void )
 				}
 			}
 		} 
+#if defined( LIBTF2 ) && !defined( CLIENT_DLL )
+		else if ( trace.m_pEnt && CanBackstabHostTarget( trace.m_pEnt ) )
+		{
+			m_hLibtf2BackstabTarget = trace.m_pEnt;
+		}
+#endif
 	}
 #ifdef GAME_DLL
 	if ( TFGameRules() && TFGameRules()->IsPowerupMode() && m_hBackstabVictim )
@@ -352,6 +361,15 @@ float CTFKnife::GetMeleeDamage( CBaseEntity *pTarget, int* piDamageType, int* pi
 	if ( !pTFOwner )
 		return false;
 
+#if defined( LIBTF2 ) && !defined( CLIENT_DLL )
+	// A host creature stabbed in the back: a backstab's crit, well past any
+	// health (the host decides what it does to the creature).
+	if ( !pTarget->IsPlayer() && IsTargetBackstab() && m_hLibtf2BackstabTarget.Get() == pTarget )
+	{
+		*piCustomDamage = TF_DMG_CUSTOM_BACKSTAB;
+		return 1000.0f;
+	}
+#endif
 	if ( pTarget->IsPlayer() )
 	{
 		if ( IsBackstab() )
@@ -481,13 +499,44 @@ bool CTFKnife::IsBehindAndFacingTarget( CTFPlayer *pTarget )
 	return ( flPosVsTargetViewDot > 0.f && flPosVsOwnerViewDot > 0.5 && flViewAnglesDot > -0.3f );
 }
 
+#if defined( LIBTF2 ) && !defined( CLIENT_DLL )
+extern bool Libtf2TargetFacing( CBaseEntity *pEntity );
+
+//-----------------------------------------------------------------------------
+// Purpose: libtf2: a host's creature on the other side, facing somewhere, with
+// the Spy behind it, facing it and aiming at its back (IsBehindAndFacingTarget).
+//-----------------------------------------------------------------------------
+bool CTFKnife::CanBackstabHostTarget( CBaseEntity *pTarget )
+{
+	CTFPlayer *pOwner = ToTFPlayer( GetPlayerOwner() );
+	if ( !pOwner || !pTarget || pTarget->GetTeamNumber() == pOwner->GetTeamNumber() || !Libtf2TargetFacing( pTarget ) )
+		return false;
+
+	Vector vecToTarget = pTarget->WorldSpaceCenter() - pOwner->WorldSpaceCenter();
+	vecToTarget.z = 0.0f;
+	vecToTarget.NormalizeInPlace();
+	Vector vecOwnerForward, vecTargetForward;
+	AngleVectors( pOwner->EyeAngles(), &vecOwnerForward, NULL, NULL );
+	vecOwnerForward.z = 0.0f;
+	vecOwnerForward.NormalizeInPlace();
+	AngleVectors( pTarget->GetAbsAngles(), &vecTargetForward, NULL, NULL );
+	vecTargetForward.z = 0.0f;
+	vecTargetForward.NormalizeInPlace();
+
+	float flPosVsTargetViewDot = DotProduct( vecToTarget, vecTargetForward );
+	float flPosVsOwnerViewDot = DotProduct( vecToTarget, vecOwnerForward );
+	float flViewAnglesDot = DotProduct( vecTargetForward, vecOwnerForward );
+	return ( flPosVsTargetViewDot > 0.f && flPosVsOwnerViewDot > 0.5 && flViewAnglesDot > -0.3f );
+}
+#endif
+
 //-----------------------------------------------------------------------------
 // Purpose: 
 //-----------------------------------------------------------------------------
 bool CTFKnife::CalcIsAttackCriticalHelper( void )
 {
 	// Always crit from behind, never from front
-	return IsBackstab();
+	return IsBackstab() || IsTargetBackstab();
 }
 
 //-----------------------------------------------------------------------------
@@ -496,7 +545,7 @@ bool CTFKnife::CalcIsAttackCriticalHelper( void )
 bool CTFKnife::CalcIsAttackCriticalHelperNoCrits( void )
 {
 	// Always crit from behind, never from front
-	return IsBackstab();
+	return IsBackstab() || IsTargetBackstab();
 }
 
 //-----------------------------------------------------------------------------
@@ -505,7 +554,7 @@ bool CTFKnife::CalcIsAttackCriticalHelperNoCrits( void )
 //-----------------------------------------------------------------------------
 void CTFKnife::SendPlayerAnimEvent( CTFPlayer *pPlayer )
 {
-	if ( IsBackstab() )
+	if ( IsBackstab() || IsTargetBackstab() )
 	{
 		pPlayer->DoAnimationEvent( PLAYERANIMEVENT_CUSTOM_GESTURE, ACT_MP_ATTACK_STAND_SECONDARYFIRE );
 	}
@@ -683,6 +732,21 @@ void CTFKnife::BackstabVMThink( void )
 				}
 			}
 		} 
+#if defined( LIBTF2 ) && !defined( CLIENT_DLL )
+		else if ( trace.m_pEnt && CanBackstabHostTarget( trace.m_pEnt ) )
+		{
+			if ( !m_bReadyToBackstab )
+			{
+				SendWeaponAnim( ACT_BACKSTAB_VM_UP );
+				m_bReadyToBackstab = true;
+			}
+		}
+		else if ( m_bReadyToBackstab )
+		{
+			SendWeaponAnim( ACT_BACKSTAB_VM_DOWN );
+			m_bReadyToBackstab = false;
+		}
+#endif
 	}
 	else if ( m_bReadyToBackstab )
 	{
