@@ -826,6 +826,15 @@ bool CObjectSentrygun::FindTarget()
 	if ( pTargetCurrent == NULL )
 	{
 		CTFTargetDummy *pDummy = dynamic_cast<CTFTargetDummy*>( pTargetOld );
+#ifdef LIBTF2
+		// libtf2: a host's creature that a character (a player) stands for is fought as
+		// that player, found with the players above.
+		extern bool Libtf2TargetHasCharacter( CBaseEntity *pEntity );
+		if ( pDummy && Libtf2TargetHasCharacter( pDummy ) )
+		{
+			pDummy = NULL;
+		}
+#endif
 		if ( pDummy )
 		{
 			pTargetCurrent = pDummy;
@@ -839,6 +848,10 @@ bool CObjectSentrygun::FindTarget()
 				pDummy = static_cast<CTFTargetDummy*>( ITFTargetDummy::AutoList()[i] );
 				if ( InSameTeam( pDummy ) )
 					continue;
+#ifdef LIBTF2
+				if ( Libtf2TargetHasCharacter( pDummy ) )
+					continue;
+#endif
 
 				vecTargetCenter = pDummy->GetAbsOrigin();
 				vecTargetCenter += pDummy->GetViewOffset();

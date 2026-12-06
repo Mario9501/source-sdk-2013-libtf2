@@ -61,6 +61,31 @@
 
 using namespace vgui;
 
+#ifdef LIBTF2
+// libtf2: a host's creatures stand in TF2's world as players of a team (libtf2's
+// targets, src/api/targets_api.cpp). They are fought as players and named in the
+// kill feed, but they are not players to list or to count.
+static bool Libtf2IsCharacter( int playerIndex )
+{
+	player_info_t pi;
+	return engine->GetPlayerInfo( playerIndex, &pi ) && !V_strcmp( pi.guid, "LIBTF2_CHARACTER" );
+}
+
+static int Libtf2TeamPlayers( C_Team *team )
+{
+	int count = 0;
+	for ( int i = 0; i < team->Get_Number_Players(); i++ )
+	{
+		C_BasePlayer *player = team->GetPlayer( i );
+		if ( player && !Libtf2IsCharacter( player->entindex() ) )
+		{
+			count++;
+		}
+	}
+	return count;
+}
+#endif
+
 #define SCOREBOARD_MAX_LIST_ENTRIES 12
 
 ConVar tf_scoreboard_mouse_mode( "tf_scoreboard_mouse_mode", "2", FCVAR_ARCHIVE );
@@ -1010,8 +1035,13 @@ void CTFClientScoreBoardDialog::UpdateTeamInfo()
 			// update # of players on each team
 			wchar_t string1[1024];
 			wchar_t wNumPlayers[6];
-			_snwprintf( wNumPlayers, ARRAYSIZE( wNumPlayers ), L"%i", team->Get_Number_Players() );
-			if ( team->Get_Number_Players() == 1 )
+#ifdef LIBTF2
+			int nTeamPlayers = Libtf2TeamPlayers( team );
+#else
+			int nTeamPlayers = team->Get_Number_Players();
+#endif
+			_snwprintf( wNumPlayers, ARRAYSIZE( wNumPlayers ), L"%i", nTeamPlayers );
+			if ( nTeamPlayers == 1 )
 			{
 				g_pVGuiLocalize->ConstructString_safe( string1, g_pVGuiLocalize->Find( "#TF_ScoreBoard_Player" ), 1, wNumPlayers );
 			}
@@ -1283,6 +1313,10 @@ void CTFClientScoreBoardDialog::UpdatePlayerList()
 
 	for ( int playerIndex = 1; playerIndex <= MAX_PLAYERS; playerIndex++ )
 	{
+#ifdef LIBTF2
+		if ( Libtf2IsCharacter( playerIndex ) )
+			continue;
+#endif
 		if ( g_PR->IsConnected( playerIndex ) || g_PR->IsValid( playerIndex ) )
 		{
 			SectionedListPanel *pPlayerList = NULL;
@@ -2235,6 +2269,11 @@ bool CTFClientScoreBoardDialog::ShouldShowAsSpectator( int iPlayerIndex )
 {
 	if ( !g_TF_PR )
 		return false;
+
+#ifdef LIBTF2
+	if ( Libtf2IsCharacter( iPlayerIndex ) )
+		return false;
+#endif
 
 	// see if player is connected
 	if ( g_TF_PR->IsConnected( iPlayerIndex ) ) 

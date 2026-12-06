@@ -171,6 +171,12 @@ ActionResult< CTFBot > CTFBotSeekAndDestroy::Libtf2Update( CTFBot *me, float int
 		{
 			engage = me->IsRangeLessThan( there, 350.0f ); // only what's in the way
 		}
+		else if ( kind == TFBOT_LIBTF2_GOAL_HOLD )
+		{
+			// What comes near the place it holds; it doesn't chase far from it.
+			engage = me->IsRangeLessThan( there, 1000.0f ) && ( there - goal ).IsLengthLessThan( 900.0f ) &&
+					 ( me->GetAbsOrigin() - goal ).IsLengthLessThan( 700.0f );
+		}
 		else if ( kind == TFBOT_LIBTF2_GOAL_ATTACK || !leader )
 		{
 			engage = me->IsRangeLessThan( there, 1000.0f );
@@ -216,6 +222,12 @@ ActionResult< CTFBot > CTFBotSeekAndDestroy::Libtf2Update( CTFBot *me, float int
 
 	const float range2D = ( seek - me->GetAbsOrigin() ).Length2D();
 	const float rise = seek.z - me->GetAbsOrigin().z;
+	if ( kind == TFBOT_LIBTF2_GOAL_HOLD && fabsf( rise ) < 80.0f && range2D < ( m_libtf2Waiting ? 110.0f : 40.0f ) )
+	{
+		// Holding the place: stand there and keep watch.
+		m_libtf2Waiting = true;
+		return Continue();
+	}
 	if ( follow )
 	{
 		// At our place: wait there (until it's moved well away), looking where

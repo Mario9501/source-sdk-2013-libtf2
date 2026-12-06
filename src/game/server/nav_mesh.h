@@ -274,6 +274,11 @@ public:
 	virtual HidingSpot *CreateHidingSpot( void ) const;					// Hiding Spot factory
 
 	virtual void Reset( void );											// destroy Navigation Mesh data and revert to initial state
+#ifdef LIBTF2
+	// libtf2: a mesh made of a host's own floor rectangles, with no generation and no file.
+	void Libtf2Begin( const Extent &extent );							// an empty, loaded mesh with a grid over the extent
+	CNavArea *Libtf2AddArea( const Vector &nw, const Vector &ne, const Vector &se, const Vector &sw );
+#endif
 	virtual void Update( void );										// invoked on each game frame
 
 	virtual void FireGameEvent( IGameEvent *event );					// incoming event processing

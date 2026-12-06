@@ -11842,7 +11842,8 @@ static ConCommand helpme_released( "-helpme", cc_helpme_released );
 // entities think (OnRenderStart), doesn't run. What the local player's think
 // does for TF2's HUD runs from libtf2's engine host each HUD frame instead:
 // who the player is aiming at (the target ID: a teammate's name and health,
-// an enemy's name, a building's state).
+// an enemy's name, a building's state), and the meters of their items (rage,
+// the Cow Mangler's charge, a drink recharging, revenge crits counted).
 //-----------------------------------------------------------------------------
 DLL_EXPORT void Libtf2LocalPlayerThink( void )
 {
@@ -11850,6 +11851,7 @@ DLL_EXPORT void Libtf2LocalPlayerThink( void )
 	if ( pPlayer )
 	{
 		pPlayer->UpdateIDTarget();
+		g_ItemEffectMeterManager.Update( pPlayer );
 	}
 }
 

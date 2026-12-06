@@ -139,6 +139,31 @@ void CNavMesh::Reset( void )
 }
 
 
+#ifdef LIBTF2
+//--------------------------------------------------------------------------------------------------------------
+/**
+ * libtf2: start a mesh the host fills with its own areas (Libtf2AddArea)
+ */
+void CNavMesh::Libtf2Begin( const Extent &extent )
+{
+	Reset();
+	AllocateGrid( extent.lo.x, extent.hi.x, extent.lo.y, extent.hi.y );
+	m_isLoaded = true;
+}
+
+//--------------------------------------------------------------------------------------------------------------
+CNavArea *CNavMesh::Libtf2AddArea( const Vector &nw, const Vector &ne, const Vector &se, const Vector &sw )
+{
+	if ( !m_grid.Count() )
+		return NULL;
+	CNavArea *area = CreateArea();
+	area->Build( nw, ne, se, sw );
+	TheNavAreas.AddToTail( area );
+	AddNavArea( area );
+	return area;
+}
+#endif
+
 //--------------------------------------------------------------------------------------------------------------
 CNavArea *CNavMesh::GetMarkedArea( void ) const
 {

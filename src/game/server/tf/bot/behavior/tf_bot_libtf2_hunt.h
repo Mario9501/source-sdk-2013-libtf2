@@ -38,6 +38,7 @@ enum
 	TFBOT_LIBTF2_GOAL_NONE = 0,
 	TFBOT_LIBTF2_GOAL_FETCH = 1,   // get to a place; fight only what's in the way
 	TFBOT_LIBTF2_GOAL_ATTACK = 2,  // get there and fight what's there (target first)
+	TFBOT_LIBTF2_GOAL_HOLD = 3,    // stay at a place and fight what comes near it
 };
 struct Libtf2BotGoal
 {
@@ -47,6 +48,8 @@ struct Libtf2BotGoal
 	EHANDLE target;
 };
 extern Libtf2BotGoal g_libtf2BotGoals[MAX_PLAYERS + 1];
+// The player a bot stays with when the host chose one (libtf2_bot_set_leader): their userid, or 0.
+extern int g_libtf2BotLeader[MAX_PLAYERS + 1];
 extern ConVar libtf2_bot_follow_distance;
 
 // The bot's goal: its own, else its team's objective (a fetch). Returns the
@@ -89,6 +92,14 @@ inline bool Libtf2Every( CTFBot *me, float interval )
 // bots on a human's team are their teammates.
 inline CTFPlayer *Libtf2Leader( CTFBot *me )
 {
+	// The one the host chose, while they live.
+	int index = me->entindex();
+	if ( index >= 1 && index <= MAX_PLAYERS && g_libtf2BotLeader[index] > 0 )
+	{
+		CTFPlayer *chosen = ToTFPlayer( UTIL_PlayerByUserId( g_libtf2BotLeader[index] ) );
+		if ( chosen && chosen != me && chosen->IsAlive() && chosen->GetTeamNumber() == me->GetTeamNumber() )
+			return chosen;
+	}
 	CUtlVector< CTFPlayer * > friends;
 	CollectPlayers( &friends, me->GetTeamNumber(), COLLECT_ONLY_LIVING_PLAYERS );
 	CTFPlayer *leader = NULL;

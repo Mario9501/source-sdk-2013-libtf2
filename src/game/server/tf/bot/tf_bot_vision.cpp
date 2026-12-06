@@ -99,11 +99,16 @@ void CTFBotVision::CollectPotentiallyVisibleEntities( CUtlVector< CBaseEntity * 
 	}
 
 #ifdef LIBTF2
-	// A host's enemies (its creatures as libtf2 targets).
+	// A host's enemies (its creatures as libtf2 targets). One that a character (a
+	// player) stands for is seen as that player, with the players.
+	extern bool Libtf2TargetHasCharacter( CBaseEntity *pEntity );
 	for ( CBaseEntity *target = gEntList.FindEntityByClassname( NULL, "libtf2_target" ); target;
 		  target = gEntList.FindEntityByClassname( target, "libtf2_target" ) )
 	{
-		potentiallyVisible->AddToTail( target );
+		if ( !Libtf2TargetHasCharacter( target ) )
+		{
+			potentiallyVisible->AddToTail( target );
+		}
 	}
 #endif
 }
@@ -189,9 +194,9 @@ bool CTFBotVision::IsIgnored( CBaseEntity *subject ) const
 	}
 
 #ifdef LIBTF2
-	// A host's enemies (libtf2_target) are invisible hitboxes standing in for
-	// what the host draws: seen all the same.
-	if ( subject->IsEffectActive( EF_NODRAW ) && !subject->ClassMatches( "libtf2_target" ) )
+	// A host's enemies (libtf2_target, and the libtf2_character that stands for one)
+	// are not drawn by TF2, the host draws them: seen all the same.
+	if ( subject->IsEffectActive( EF_NODRAW ) && !subject->ClassMatches( "libtf2_target" ) && !subject->ClassMatches( "libtf2_character" ) )
 #else
 	if ( subject->IsEffectActive( EF_NODRAW ) )
 #endif
