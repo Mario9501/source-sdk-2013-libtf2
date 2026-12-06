@@ -345,7 +345,10 @@ unsigned int CPhonemeTag::ComputeDataCheckSum()
 //-----------------------------------------------------------------------------
 // Purpose: Simple language to string and string to language lookup dictionary
 //-----------------------------------------------------------------------------
+#if !defined( LIBTF2 )
+// Packed, the name pointer is unaligned, which Apple's linker refuses in a dylib.
 #pragma pack(1)
+#endif
 
 struct CCLanguage
 {
