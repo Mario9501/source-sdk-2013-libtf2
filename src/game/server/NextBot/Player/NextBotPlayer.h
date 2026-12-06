@@ -708,6 +708,17 @@ inline void NextBotPlayer< PlayerType >::PhysicsSimulate( void )
 		strafeSpeed = mover->GetRunSpeed() * m_rightScale;
 	}
 
+#ifdef LIBTF2
+	// A bot going at less than a run (a host's bot at its own pace) goes no
+	// faster for moving ahead and sideways at once.
+	const float bothSpeed = sqrt( forwardSpeed * forwardSpeed + strafeSpeed * strafeSpeed );
+	if ( bothSpeed > mover->GetRunSpeed() && bothSpeed > 0.0f )
+	{
+		forwardSpeed *= mover->GetRunSpeed() / bothSpeed;
+		strafeSpeed *= mover->GetRunSpeed() / bothSpeed;
+	}
+#endif
+
 	if ( !NextBotPlayerMove.GetBool() )
 	{
 		inputButtons &= ~(IN_FORWARD | IN_BACK | IN_MOVELEFT | IN_MOVERIGHT | IN_JUMP );

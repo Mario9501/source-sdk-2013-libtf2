@@ -7,6 +7,7 @@
 
 #include "tf_bot.h"
 #include "tf_bot_locomotion.h"
+#include "bot/behavior/tf_bot_libtf2.h"
 #include "particle_parse.h"
 
 
@@ -67,6 +68,15 @@ float CTFBotLocomotion::GetDeathDropHeight( void ) const
 float CTFBotLocomotion::GetRunSpeed( void ) const
 {
 	CTFBot *me = (CTFBot *)GetBot()->GetEntity();
+#ifdef LIBTF2
+	// A host's bot about its own business goes at its own pace (a patrol's walk, a
+	// civilian's stroll): tf_bot_libtf2.h.
+	const Libtf2BotOrders *orders = Libtf2Orders( me );
+	if ( orders && orders->paceNow > 0.0f && orders->paceNow < 1.0f )
+	{
+		return orders->paceNow * me->GetPlayerClass()->GetMaxSpeed();
+	}
+#endif
 	return me->GetPlayerClass()->GetMaxSpeed();
 }
 

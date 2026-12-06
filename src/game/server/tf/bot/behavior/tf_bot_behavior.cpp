@@ -25,6 +25,7 @@
 #include "bot/behavior/nav_entities/tf_bot_nav_ent_move_to.h"
 #include "bot/behavior/nav_entities/tf_bot_nav_ent_wait.h"
 #include "bot/behavior/tf_bot_tactical_monitor.h"
+#include "bot/behavior/tf_bot_libtf2.h"
 #include "bot/behavior/tf_bot_taunt.h"
 #include "bot/behavior/scenario/creep_wave/tf_bot_creep_wave.h"
 #include "player_vs_environment/tf_population_manager.h"
@@ -1231,6 +1232,12 @@ void CTFBotMainAction::FireWeaponAtEnemy( CTFBot *me )
 
 	if ( me->HasAttribute( CTFBot::IGNORE_ENEMIES ) )
 		return;
+
+#ifdef LIBTF2
+	// A host's bot that fights no one (a civilian, a passive stance).
+	if ( Libtf2Stance( me ) == TFBOT_LIBTF2_STANCE_PASSIVE )
+		return;
+#endif
 
 	if ( me->m_Shared.InCond( TF_COND_TAUNTING ) )
 		return;

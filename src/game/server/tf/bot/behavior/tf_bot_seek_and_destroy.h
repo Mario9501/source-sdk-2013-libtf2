@@ -46,19 +46,6 @@ private:
 
 	CountdownTimer m_giveUpTimer;
 
-#ifdef LIBTF2
-	// A host's world: the bot's goal, else enemies near it, else its place by
-	// its human teammate.
-	ActionResult< CTFBot > Libtf2Update( CTFBot *me, float interval );
-public:
-	// Only while the bot has a goal (then back to its class's work).
-	void Libtf2GoalOnly( void ) { m_libtf2GoalOnly = true; }
-private:
-	bool m_libtf2GoalOnly;
-	Vector m_libtf2PathGoal;  // where m_path leads
-	bool m_libtf2Waiting;     // at its place by the leader
-	CountdownTimer m_libtf2JumpTimer;
-#endif
 };
 
 

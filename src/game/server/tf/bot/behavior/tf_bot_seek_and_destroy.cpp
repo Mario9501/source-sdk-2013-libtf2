@@ -11,7 +11,7 @@
 #include "bot/behavior/tf_bot_attack.h"
 #include "bot/behavior/tf_bot_seek_and_destroy.h"
 #include "bot/behavior/sniper/tf_bot_sniper_attack.h"
-#include "bot/behavior/tf_bot_libtf2_hunt.h"
+#include "bot/behavior/tf_bot_libtf2_role.h"
 #include "nav_mesh.h"
 
 extern ConVar tf_bot_path_lookahead_range;
@@ -24,11 +24,6 @@ ConVar tf_bot_debug_seek_and_destroy( "tf_bot_debug_seek_and_destroy", "0", FCVA
 //---------------------------------------------------------------------------------------------
 CTFBotSeekAndDestroy::CTFBotSeekAndDestroy( float duration )
 {
-#ifdef LIBTF2
-	m_libtf2PathGoal = vec3_origin;
-	m_libtf2Waiting = false;
-	m_libtf2GoalOnly = false;
-#endif
 	if ( duration > 0.0f )
 	{
 		m_giveUpTimer.Start( duration );
@@ -65,9 +60,11 @@ ActionResult< CTFBot >	CTFBotSeekAndDestroy::Update( CTFBot *me, float interval 
 	}
 
 #ifdef LIBTF2
+	// A host's world has no spawn rooms or control points to roam between: the
+	// bot goes about its host's business (tf_bot_libtf2_role.cpp).
 	if ( !me->GetMyControlPoint() && !TFGameRules()->IsInTraining() )
 	{
-		return Libtf2Update( me, interval );
+		return ChangeTo( new CTFBotLibtf2Role( m_giveUpTimer.HasStarted() ? m_giveUpTimer.GetRemainingTime() : -1.0f ), "A host's world" );
 	}
 #endif
 
@@ -142,137 +139,6 @@ ActionResult< CTFBot >	CTFBotSeekAndDestroy::Update( CTFBot *me, float interval 
 }
 
 
-#ifdef LIBTF2
-//---------------------------------------------------------------------------------------------
-ActionResult< CTFBot > CTFBotSeekAndDestroy::Libtf2Update( CTFBot *me, float interval )
-{
-	Vector goal;
-	CBaseEntity *target;
-	const int kind = Libtf2Goal( me, &goal, &target );
-	CTFPlayer *leader = Libtf2Leader( me );
-	if ( m_libtf2GoalOnly && kind == TFBOT_LIBTF2_GOAL_NONE )
-	{
-		return Done( "Goal done" );
-	}
-
-	// Attacking something the host named (a boss): know where it is even
-	// out of sight, so it's the threat we go after.
-	if ( kind == TFBOT_LIBTF2_GOAL_ATTACK && target && target->IsAlive() )
-	{
-		me->GetVisionInterface()->AddKnownEntity( target );
-	}
-
-	const CKnownEntity *threat = me->GetVisionInterface()->GetPrimaryKnownThreat();
-	if ( threat && threat->GetEntity() && !threat->IsObsolete() )
-	{
-		const Vector &there = threat->GetLastKnownPosition();
-		bool engage;
-		if ( kind == TFBOT_LIBTF2_GOAL_FETCH )
-		{
-			engage = me->IsRangeLessThan( there, 350.0f ); // only what's in the way
-		}
-		else if ( kind == TFBOT_LIBTF2_GOAL_HOLD )
-		{
-			// What comes near the place it holds; it doesn't chase far from it.
-			engage = me->IsRangeLessThan( there, 1000.0f ) && ( there - goal ).IsLengthLessThan( 900.0f ) &&
-					 ( me->GetAbsOrigin() - goal ).IsLengthLessThan( 700.0f );
-		}
-		else if ( kind == TFBOT_LIBTF2_GOAL_ATTACK || !leader )
-		{
-			engage = me->IsRangeLessThan( there, 1000.0f );
-		}
-		else
-		{
-			// A teammate takes on what threatens the group, not what's far off.
-			engage = me->IsRangeLessThan( there, 1000.0f ) &&
-					 ( ( there - leader->GetAbsOrigin() ).IsLengthLessThan( 1500.0f ) || me->IsRangeLessThan( there, 400.0f ) );
-		}
-		if ( engage )
-		{
-			m_libtf2Waiting = false;
-			return SuspendFor( new CTFBotAttack, "Going after an enemy" );
-		}
-	}
-
-	// Where to go: the goal; else an enemy player near us (hunters: wherever
-	// they are); else our place by the leader.
-	Vector seek;
-	bool follow = false;
-	if ( kind != TFBOT_LIBTF2_GOAL_NONE )
-	{
-		seek = goal;
-	}
-	else
-	{
-		CTFPlayer *prey = Libtf2NearestPrey( me );
-		if ( prey && ( !leader || me->IsRangeLessThan( prey, 2000.0f ) ) )
-		{
-			seek = prey->GetAbsOrigin();
-		}
-		else if ( leader )
-		{
-			seek = Libtf2FollowSpot( me, leader );
-			follow = true;
-		}
-		else
-		{
-			return Continue();
-		}
-	}
-
-	const float range2D = ( seek - me->GetAbsOrigin() ).Length2D();
-	const float rise = seek.z - me->GetAbsOrigin().z;
-	if ( kind == TFBOT_LIBTF2_GOAL_HOLD && fabsf( rise ) < 80.0f && range2D < ( m_libtf2Waiting ? 110.0f : 40.0f ) )
-	{
-		// Holding the place: stand there and keep watch.
-		m_libtf2Waiting = true;
-		return Continue();
-	}
-	if ( follow )
-	{
-		// At our place: wait there (until it's moved well away), looking where
-		// the leader looks.
-		if ( fabsf( rise ) < 80.0f && ( range2D < 50.0f || ( m_libtf2Waiting && range2D < 140.0f ) ) )
-		{
-			m_libtf2Waiting = true;
-			Vector forward;
-			AngleVectors( leader->EyeAngles(), &forward );
-			me->GetBodyInterface()->AimHeadTowards( leader->EyePosition() + 500.0f * forward, IBody::BORING, 0.5f, NULL, "Watching where my leader looks" );
-			return Continue();
-		}
-		m_libtf2Waiting = false;
-	}
-
-	// Repath as the place moves (the leader walks, the target runs).
-	const bool moved = ( seek - m_libtf2PathGoal ).IsLengthGreaterThan( 96.0f ) && m_repathTimer.GetElapsedTime() > 0.25f;
-	if ( !m_path.IsValid() || m_repathTimer.IsElapsed() || moved )
-	{
-		m_repathTimer.Start( 1.0f );
-		CTFBotPathCost cost( me, FASTEST_ROUTE );
-		m_path.Compute( me, seek, cost );
-		m_libtf2PathGoal = seek;
-	}
-
-	// The last stretch, or no path at all (the goal off the nav mesh: on a
-	// ledge, in the air): straight for it, jumping up to it.
-	ILocomotion *mover = me->GetLocomotionInterface();
-	if ( ( !follow && range2D < 160.0f ) || !m_path.IsValid() )
-	{
-		mover->Approach( seek );
-		if ( rise > 45.0f && range2D < 140.0f && mover->IsOnGround() && !mover->IsClimbingOrJumping() &&
-			 ( !m_libtf2JumpTimer.HasStarted() || m_libtf2JumpTimer.IsElapsed() ) )
-		{
-			m_libtf2JumpTimer.Start( 1.0f );
-			mover->Jump();
-		}
-	}
-	else
-	{
-		m_path.Update( me );
-	}
-	return Continue();
-}
-#endif
 
 
 //---------------------------------------------------------------------------------------------
@@ -364,29 +230,6 @@ CTFNavArea *CTFBotSeekAndDestroy::ChooseGoalArea( CTFBot *me )
 		return goalVector[ RandomInt( 0, goalVector.Count()-1 ) ];
 	}
 
-#ifdef LIBTF2
-	// A host's world has no spawn rooms or control points. The team's
-	// objective first (a star to fetch ...); then the nearest enemy player
-	// (teammates of a human only take on those nearby); else stay with the
-	// human teammate.
-	Vector objective;
-	if ( Libtf2TeamObjective( me, &objective ) )
-	{
-		CNavArea *area = TheNavMesh->GetNearestNavArea( objective, false, 5000.0f, false, false );
-		if ( area )
-			return static_cast< CTFNavArea * >( area );
-	}
-	CTFPlayer *leader = Libtf2Leader( me );
-	CTFPlayer *prey = Libtf2NearestPrey( me );
-	if ( prey && ( !leader || me->IsRangeLessThan( prey, 2000.0f ) ) )
-	{
-		return Libtf2PreyArea( prey );
-	}
-	if ( leader )
-	{
-		return Libtf2PreyArea( leader );
-	}
-#endif
 
 	return NULL;
 }
@@ -395,15 +238,6 @@ CTFNavArea *CTFBotSeekAndDestroy::ChooseGoalArea( CTFBot *me )
 //---------------------------------------------------------------------------------------------
 void CTFBotSeekAndDestroy::RecomputeSeekPath( CTFBot *me )
 {
-#ifdef LIBTF2
-	if ( !me->GetMyControlPoint() && !TFGameRules()->IsInTraining() )
-	{
-		// Libtf2Update paths to the exact place on its next update.
-		m_path.Invalidate();
-		m_libtf2Waiting = false;
-		return;
-	}
-#endif
 	m_goalArea = ChooseGoalArea( me );
 	if ( m_goalArea )
 	{

@@ -46,21 +46,12 @@ ActionResult< CTFBot >	CTFBotAttack::Update( CTFBot *me, float interval )
 	}
 
 #ifdef LIBTF2
-	// A host's world: a bot fetching something only fights what's in its
-	// way, and a teammate doesn't chase enemies away from its human.
-	if ( !me->GetMyControlPoint() )
+	// A host's world: a bot fetching something only fights what's in its way, a
+	// teammate doesn't chase enemies away from its leader, a guard not far from
+	// its post.
+	if ( !me->GetMyControlPoint() && Libtf2ShouldBreakOff( me, threat->GetLastKnownPosition() ) )
 	{
-		Vector goal;
-		const int kind = Libtf2Goal( me, &goal, NULL );
-		if ( kind == TFBOT_LIBTF2_GOAL_FETCH && me->IsRangeGreaterThan( threat->GetLastKnownPosition(), 500.0f ) )
-		{
-			return Done( "Back to fetching" );
-		}
-		CTFPlayer *leader = kind == TFBOT_LIBTF2_GOAL_NONE ? Libtf2Leader( me ) : NULL;
-		if ( leader && me->IsRangeGreaterThan( leader, 1800.0f ) && me->IsRangeGreaterThan( threat->GetLastKnownPosition(), 400.0f ) )
-		{
-			return Done( "Regrouping with my leader" );
-		}
+		return Done( "Back to the host's business" );
 	}
 #endif
 
