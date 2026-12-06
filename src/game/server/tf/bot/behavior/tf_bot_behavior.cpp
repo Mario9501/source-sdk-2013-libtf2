@@ -520,6 +520,35 @@ EventDesiredResult< CTFBot > CTFBotMainAction::OnStuck( CTFBot *me )
 		UTIL_LogPrintf( "   path_goal ( \"NULL\" )\n" );
 	}
 
+#ifdef LIBTF2
+	// On a host's mesh a hop lands on the furniture. The bot plans its way again from
+	// where it is; one that has stood stuck for seconds (off the floor the host gave:
+	// on a table, in a corner behind one) is set down on the nearest of it.
+	if ( TheNavMesh->Libtf2IsHostMesh() )
+	{
+		if ( me->GetLocomotionInterface()->GetStuckDuration() > 2.5f )
+		{
+			CNavArea *area = TheNavMesh->GetNearestNavArea( me->GetAbsOrigin(), true, 150.0f, false, false );
+			if ( area )
+			{
+				const float reach = 0.5f * me->GetBodyInterface()->GetHullWidth() + 1.0f;
+				Extent e;
+				area->GetExtent( &e );
+				Vector spot = me->GetAbsOrigin();
+				spot.x = e.hi.x - e.lo.x > 2.0f * reach ? clamp( spot.x, e.lo.x + reach, e.hi.x - reach ) : 0.5f * ( e.lo.x + e.hi.x );
+				spot.y = e.hi.y - e.lo.y > 2.0f * reach ? clamp( spot.y, e.lo.y + reach, e.hi.y - reach ) : 0.5f * ( e.lo.y + e.hi.y );
+				spot.z = area->GetZ( spot ) + 1.0f;
+				// (one that is on that floor already stays as it is, and stays stuck for its host to see)
+				if ( ( spot - me->GetAbsOrigin() ).IsLengthGreaterThan( 4.0f ) )
+				{
+					me->Teleport( &spot, NULL, &vec3_origin );
+				}
+			}
+		}
+		return TryContinue();
+	}
+#endif
+
 	me->GetLocomotionInterface()->Jump();
 
 	if ( RandomInt( 0, 100 ) < 50 )

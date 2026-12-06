@@ -56,6 +56,7 @@ enum
 	TFBOT_LIBTF2_BOSS = 1 << 2,
 	TFBOT_LIBTF2_MELEE_WHEN_CALM = 1 << 3,
 	TFBOT_LIBTF2_TRACKER = 1 << 4,
+	TFBOT_LIBTF2_RESTING = 1 << 5,
 };
 // LibTF2BotRespawn.
 enum
@@ -94,6 +95,8 @@ struct Libtf2BotOrders
 	int respawn;           // TFBOT_LIBTF2_RESPAWN_*
 	int health;            // 0: its class's
 	float scale;           // 0: 1
+	Vector face;           // what it is turned to while it stands at its place
+	bool hasFace;
 	bool spawned;          // it has been alive
 
 	// What it knows (libtf2_bots_think keeps it).

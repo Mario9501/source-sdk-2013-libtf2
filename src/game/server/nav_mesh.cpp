@@ -104,6 +104,9 @@ CNavMesh::~CNavMesh()
 void CNavMesh::Reset( void )
 {
 	DestroyNavigationMesh();
+#ifdef LIBTF2
+	m_libtf2Host = false;
+#endif
 
 	m_generationMode = GENERATE_NONE;
 	m_currentNode = NULL;
@@ -149,6 +152,7 @@ void CNavMesh::Libtf2Begin( const Extent &extent )
 	Reset();
 	AllocateGrid( extent.lo.x, extent.hi.x, extent.lo.y, extent.hi.y );
 	m_isLoaded = true;
+	m_libtf2Host = true;
 }
 
 //--------------------------------------------------------------------------------------------------------------

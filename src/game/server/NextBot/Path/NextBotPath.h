@@ -218,6 +218,16 @@ public:
 		
 		if ( count == 1 )
 		{
+#ifdef LIBTF2
+			// On a host's mesh no way there means a wall between (a room shut, a door the
+			// host has not joined): the bot is as near as it can get, and does not walk at the wall.
+			if ( !pathResult && TheNavMesh->Libtf2IsHostMesh() )
+			{
+				Invalidate();
+				OnPathChanged( bot, NO_PATH );
+				return false;
+			}
+#endif
 			BuildTrivialPath( bot, subjectPos );
 			return pathResult;
 		}
@@ -232,7 +242,12 @@ public:
 			m_path[ count ].type = ON_GROUND;
 		}
 
+#ifdef LIBTF2
+		// (nor is the place itself, past that wall, the end of a way that stops short of it)
+		if ( pathResult || ( includeGoalIfPathFails && !TheNavMesh->Libtf2IsHostMesh() ) )
+#else
 		if ( pathResult || includeGoalIfPathFails )
+#endif
 		{
 			// append actual subject position
 			m_path[ m_segmentCount ].area = closestArea;
@@ -346,6 +361,16 @@ public:
 		
 		if ( count == 1 )
 		{
+#ifdef LIBTF2
+			// On a host's mesh no way there means a wall between (a room shut, a door the
+			// host has not joined): the bot is as near as it can get, and does not walk at the wall.
+			if ( !pathResult && TheNavMesh->Libtf2IsHostMesh() )
+			{
+				Invalidate();
+				OnPathChanged( bot, NO_PATH );
+				return false;
+			}
+#endif
 			BuildTrivialPath( bot, goal );
 			return pathResult;
 		}
@@ -360,7 +385,12 @@ public:
 			m_path[ count ].type = ON_GROUND;
 		}
 
+#ifdef LIBTF2
+		// (nor is the place itself, past that wall, the end of a way that stops short of it)
+		if ( pathResult || ( includeGoalIfPathFails && !TheNavMesh->Libtf2IsHostMesh() ) )
+#else
 		if ( pathResult || includeGoalIfPathFails )
+#endif
 		{
 			// append actual goal position
 			m_path[ m_segmentCount ].area = closestArea;

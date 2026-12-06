@@ -278,6 +278,10 @@ public:
 	// libtf2: a mesh made of a host's own floor rectangles, with no generation and no file.
 	void Libtf2Begin( const Extent &extent );							// an empty, loaded mesh with a grid over the extent
 	CNavArea *Libtf2AddArea( const Vector &nw, const Vector &ne, const Vector &se, const Vector &sw );
+	// The mesh is a host's own: its areas run right up to the host's walls (a mesh TF2
+	// generates keeps a body's width from them), so paths over it keep that distance themselves.
+	bool Libtf2IsHostMesh( void ) const	{ return m_libtf2Host; }
+	bool m_libtf2Host;
 #endif
 	virtual void Update( void );										// invoked on each game frame
 

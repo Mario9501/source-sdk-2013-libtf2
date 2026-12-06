@@ -375,6 +375,64 @@ bool Path::ComputePathDetails( INextBot *bot, const Vector &start )
 		*/
 	}
 
+#ifdef LIBTF2
+	// On a host's mesh a path goes through each opening square to it: a point half a
+	// body's width before the crossing and one as far beyond it, in place of the one on
+	// the edge. Every leg of the path then lies within one area, a body's half width
+	// from its edges, or straight through an opening that far from its ends: the body
+	// never meets the corner of a wall or of what stands on the floor, which is where
+	// the areas of such a mesh end. (In an area no deeper than the body the points are
+	// its middle: a row of single squares is walked from middle to middle.)
+	if ( TheNavMesh->Libtf2IsHostMesh() && body )
+	{
+		const float reach = 0.5f * body->GetHullWidth() + 1.0f;
+		for( int i=1; i<m_segmentCount; ++i )
+		{
+			Segment *from = &m_path[ i-1 ];
+			Segment *to = &m_path[ i ];
+			if ( to->how > GO_WEST || !from->area || !to->area || from->area == to->area )
+				continue;
+			if ( to->type != ON_GROUND || from->type == DROP_DOWN )
+				continue;
+			// a level crossing only: a drop or a climb keeps the points it has
+			const Vector cross = to->pos;
+			if ( fabs( from->area->GetZ( cross ) - to->area->GetZ( cross ) ) > stepHeight )
+				continue;
+
+			Vector2D dir;
+			DirectionToVector2D( (NavDirType)to->how, &dir );
+			const bool alongX = ( to->how == GO_EAST || to->how == GO_WEST );
+			const float before = MIN( reach, 0.5f * ( alongX ? from->area->GetSizeX() : from->area->GetSizeY() ) );
+			const float after = MIN( reach, 0.5f * ( alongX ? to->area->GetSizeX() : to->area->GetSizeY() ) );
+
+			Vector outOf( cross.x - before * dir.x, cross.y - before * dir.y, 0.0f );
+			outOf.z = from->area->GetZ( outOf );
+			Vector into( cross.x + after * dir.x, cross.y + after * dir.y, 0.0f );
+			into.z = to->area->GetZ( into );
+
+			// where the path stands before the opening: square to it already, or to be brought there
+			const Vector2D toCross = ( cross - from->pos ).AsVector2D();
+			const float ahead = toCross.x * dir.x + toCross.y * dir.y;
+			const float aside = fabs( toCross.x * dir.y - toCross.y * dir.x );
+			// (a wall with some thickness keeps a body that much further off: a few units' grace)
+			const bool squareToIt = ( aside < 2.0f && ahead >= 0.0f && ahead <= before + 8.0f );
+
+			to->pos = into;
+			if ( !squareToIt && m_segmentCount < MAX_PATH_SEGMENTS-2 )
+			{
+				Segment lead = *from;
+				lead.pos = outOf;
+				lead.type = ON_GROUND;
+				lead.ladder = NULL;
+				lead.m_portalCenter = to->m_portalCenter;
+				lead.m_portalHalfWidth = to->m_portalHalfWidth;
+				InsertSegment( lead, i );
+				++i;
+			}
+		}
+	}
+#endif
+
 	return true;
 }
 
@@ -1054,6 +1112,28 @@ const Path::Data &Path::GetCursorData( void ) const
  */
 void Path::ComputeAreaCrossing( INextBot *bot, const CNavArea *from, const Vector &fromPos, const CNavArea *to, NavDirType dir, Vector *crossPos ) const
 {
+#ifdef LIBTF2
+	// A host's mesh has floor right up to its walls, so the opening between two areas
+	// ends at a wall's corner: the crossing keeps half the body's width from each end
+	// (TF2 keeps half a generation step, which its own meshes allow for), and in an
+	// opening no wider than the body it is the middle.
+	if ( TheNavMesh->Libtf2IsHostMesh() )
+	{
+		Vector center;
+		float halfWidth;
+		from->ComputePortal( to, dir, &center, &halfWidth );
+		IBody *body = bot->GetBodyInterface();
+		const float reach = body ? 0.5f * body->GetHullWidth() + 1.0f : 1.0f;
+		const float room = MAX( 0.0f, halfWidth - reach );
+		*crossPos = center;
+		if ( dir == NORTH || dir == SOUTH )
+			crossPos->x = clamp( fromPos.x, center.x - room, center.x + room );
+		else
+			crossPos->y = clamp( fromPos.y, center.y - room, center.y + room );
+		crossPos->z = from->GetZ( *crossPos );
+		return;
+	}
+#endif
 	from->ComputeClosestPointInPortal( to, dir, fromPos, crossPos );
 
 	// move goal position into the goal area a bit to avoid running directly along the edge of an area against a wall, etc

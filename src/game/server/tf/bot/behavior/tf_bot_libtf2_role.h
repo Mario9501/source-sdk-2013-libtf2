@@ -46,6 +46,7 @@ private:
 	// At a place it keeps (within reach of it, more once it has stopped there)?
 	bool IsAt( CTFBot *me, const Vector &spot, float reach, float slack );
 	void LookAbout( CTFBot *me, bool keenly = false );
+	void AtPlace( CTFBot *me, bool mayLookAbout );
 	void SetPace( CTFBot *me, bool calm );
 	// Somewhere on the nav mesh about a place.
 	bool PickSpot( CTFBot *me, const Vector &center, float radius, Vector *spot );
@@ -60,6 +61,7 @@ private:
 	CountdownTimer m_jumpTimer;
 
 	bool m_waiting;               // stopped at its place
+	Vector m_waitSpot;            // the place it stopped at: given another, it goes there however near it is
 	bool m_arrived;               // told the host it got to its goal
 	int m_goalSerial;             // the goal that was for
 	CountdownTimer m_lookTimer;

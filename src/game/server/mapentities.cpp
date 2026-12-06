@@ -32,6 +32,9 @@ struct HierarchicalSpawnMapData_t
 
 static CStringRegistry *g_pClassnameSpawnPriority = NULL;
 extern edict_t *g_pForceAttachEdict;
+#ifdef LIBTF2
+int libtf2_edicts_free(); // libtf2's engine: how many more entities the level has room for
+#endif
 
 // creates an entity by string name, but does not spawn it
 CBaseEntity *CreateEntityByName( const char *className, int iForceEdictIndex )
@@ -42,6 +45,16 @@ CBaseEntity *CreateEntityByName( const char *className, int iForceEdictIndex )
 		if ( !g_pForceAttachEdict )
 			Error( "CreateEntityByName( %s, %d ) - CreateEdict failed.", className, iForceEdictIndex );
 	}
+
+#ifdef LIBTF2
+	// A level with no room left for another entity: the engine ends the game there;
+	// in a host's process the thing is not made instead (what makes it sees NULL).
+	if ( iForceEdictIndex == -1 && libtf2_edicts_free() <= 0 )
+	{
+		Warning( "No room for another entity: %s is not made\n", className );
+		return NULL;
+	}
+#endif
 
 	IServerNetworkable *pNetwork = EntityFactoryDictionary()->Create( className );
 	g_pForceAttachEdict = NULL;

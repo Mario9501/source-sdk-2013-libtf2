@@ -1150,6 +1150,15 @@ bool PathFollower::Climbing( INextBot *bot, const Path::Segment *goal, const Vec
 		return false;
 	}
 
+#ifdef LIBTF2
+	// On a host's mesh the floor is what the host says it is: what stands on it (a
+	// table, a crate) is no ledge to hop onto unless the path itself goes up there.
+	if ( TheNavMesh->Libtf2IsHostMesh() && goal && goal->type != CLIMB_UP && goal->pos.z - mover->GetFeet().z < mover->GetStepHeight() )
+	{
+		return false;
+	}
+#endif
+
 	// use the 2D direction towards our goal
 	Vector climbDirection = forward;
 	climbDirection.z = 0.0f;

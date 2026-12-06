@@ -196,7 +196,13 @@ bool ILocomotion::IsPotentiallyTraversable( const Vector &from, const Vector &to
 	NextBotTraversableTraceFilter filter( GetBot(), when );
 
 	// use a small hull since we cannot simulate collision resolution and avoidance along the way
+#ifdef LIBTF2
+	// On a host's mesh the way is as narrow as the body (a door a tile wide): only what the whole
+	// body can pass is traversable, or a path is cut short across a corner the body then hangs on.
+	const float probeSize = ( TheNavMesh && TheNavMesh->Libtf2IsHostMesh() ? 0.5f : 0.25f ) * GetBot()->GetBodyInterface()->GetHullWidth() - ( TheNavMesh && TheNavMesh->Libtf2IsHostMesh() ? 1.0f : 0.0f );
+#else
 	const float probeSize = 0.25f * GetBot()->GetBodyInterface()->GetHullWidth(); // Cant be TOO small, or open stairwells/grates/etc will cause problems
+#endif
 	const float probeZ = GetStepHeight();
 
 	Vector hullMin( -probeSize, -probeSize, probeZ );

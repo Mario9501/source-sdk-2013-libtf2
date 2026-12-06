@@ -28,6 +28,11 @@ void CTFBotLocomotion::Update( void )
 		if ( !me->IsPlayerClass( TF_CLASS_ENGINEER ) )
 		{
 			// engineers need to crouch behind their guns
+#ifdef LIBTF2
+			// (nor does one a host has resting at its place get up while nothing is the matter)
+			const Libtf2BotOrders *orders = Libtf2Orders( me );
+			if ( !orders || !( orders->flags & TFBOT_LIBTF2_RESTING ) || orders->alert != TFBOT_LIBTF2_ALERT_UNAWARE )
+#endif
 			me->ReleaseCrouchButton();
 		}
 	}

@@ -74,7 +74,15 @@ bool CTFBotLibtf2Role::IsAt( CTFBot *me, const Vector &spot, float reach, float 
 {
 	const float range2D = ( spot - me->GetAbsOrigin() ).Length2D();
 	const float rise = spot.z - me->GetAbsOrigin().z;
-	return fabsf( rise ) < 80.0f && range2D < ( m_waiting ? slack : reach );
+	// (the slack is for a place it has reached: one it is sent to next, two steps off, it walks to)
+	const bool here = m_waiting && ( spot - m_waitSpot ).IsLengthLessThan( 24.0f );
+	if ( fabsf( rise ) < 80.0f && range2D < ( here ? slack : reach ) )
+	{
+		if ( !here )
+			m_waitSpot = spot;
+		return true;
+	}
+	return false;
 }
 
 
@@ -88,6 +96,30 @@ void CTFBotLibtf2Role::LookAbout( CTFBot *me, bool keenly )
 	const float yaw = RandomFloat( -180.0f, 180.0f );
 	Vector ahead( cosf( DEG2RAD( yaw ) ), sinf( DEG2RAD( yaw ) ), 0.0f );
 	me->GetBodyInterface()->AimHeadTowards( me->EyePosition() + 500.0f * ahead, keenly ? IBody::IMPORTANT : IBody::BORING, 1.0f, NULL, "Looking about" );
+}
+
+
+//---------------------------------------------------------------------------------------------
+// At its place with nothing the matter: turned to what it is at there (a stove, a
+// desk), down and still if it rests there (asleep, sitting), else a look about.
+void CTFBotLibtf2Role::AtPlace( CTFBot *me, bool mayLookAbout )
+{
+	const Libtf2BotOrders *orders = Libtf2Orders( me );
+	if ( !orders )
+		return;
+	const bool resting = ( orders->flags & TFBOT_LIBTF2_RESTING ) && orders->alert == TFBOT_LIBTF2_ALERT_UNAWARE;
+	if ( resting )
+	{
+		me->PressCrouchButton( 0.3f );
+	}
+	if ( orders->hasFace )
+	{
+		me->GetBodyInterface()->AimHeadTowards( orders->face, IBody::IMPORTANT, 0.5f, NULL, "Turned to what I am at" );
+	}
+	else if ( mayLookAbout && !resting )
+	{
+		LookAbout( me );
+	}
 }
 
 
@@ -110,7 +142,22 @@ void CTFBotLibtf2Role::MoveTo( CTFBot *me, const Vector &seek, bool exact )
 	// The last stretch, or no path at all (the place off the nav mesh: on a
 	// ledge, in the air): straight for it, jumping up to it.
 	ILocomotion *mover = me->GetLocomotionInterface();
-	if ( ( exact && range2D < 160.0f ) || !m_path.IsValid() )
+	// (Only once the path is on its last leg: what stands between, a table or the wall
+	// of the house the place is in, is gone round first.)
+	bool straight = ( exact && range2D < 160.0f && m_path.GetCurrentGoal() == m_path.LastSegment() ) || !m_path.IsValid();
+	// (On a host's mesh, only where the whole body can go: a wall a hand thick with the
+	// place just behind it is no last stretch, and a place with no way to it is not walked at.)
+	if ( straight && TheNavMesh->Libtf2IsHostMesh() )
+	{
+		const Vector feet = mover->GetFeet();
+		if ( !mover->IsPotentiallyTraversable( feet, Vector( seek.x, seek.y, MAX( seek.z, feet.z ) ), ILocomotion::IMMEDIATELY ) )
+		{
+			straight = false;
+			if ( !m_path.IsValid() )
+				return;
+		}
+	}
+	if ( straight )
 	{
 		mover->Approach( seek );
 		if ( rise > 45.0f && range2D < 140.0f && mover->IsOnGround() && !mover->IsClimbingOrJumping() &&
@@ -294,7 +341,7 @@ ActionResult< CTFBot >	CTFBotLibtf2Role::Update( CTFBot *me, float interval )
 			if ( IsAt( me, orders->home, 40.0f, 110.0f ) )
 			{
 				m_waiting = true;
-				LookAbout( me );
+				AtPlace( me, true );
 				return Continue();
 			}
 			m_waiting = false;
@@ -348,7 +395,8 @@ ActionResult< CTFBot >	CTFBotLibtf2Role::Update( CTFBot *me, float interval )
 					near = players[i];
 				}
 			}
-			if ( near )
+			// (not one who rests: asleep, they look at no one)
+			if ( near && !( ( orders->flags & TFBOT_LIBTF2_RESTING ) && orders->alert == TFBOT_LIBTF2_ALERT_UNAWARE ) )
 			{
 				me->GetBodyInterface()->AimHeadTowards( near->EyePosition(), IBody::INTERESTING, 0.5f, NULL, "Looking at who is near" );
 			}
@@ -360,8 +408,7 @@ ActionResult< CTFBot >	CTFBotLibtf2Role::Update( CTFBot *me, float interval )
 				if ( IsAt( me, orders->home, 40.0f, 110.0f ) )
 				{
 					m_waiting = true;
-					if ( !near )
-						LookAbout( me );
+					AtPlace( me, !near );
 					return Continue();
 				}
 				m_waiting = false;
@@ -419,7 +466,9 @@ ActionResult< CTFBot >	CTFBotLibtf2Role::Update( CTFBot *me, float interval )
 		return Continue();
 	}
 	m_prowling = false;
-	if ( prey && ( !leader || me->IsRangeLessThan( prey, 2000.0f ) ) && ( role != TFBOT_LIBTF2_ROLE_COMPANION || Libtf2ShouldEngage( me, prey->GetAbsOrigin() ) ) )
+	// (a companion goes only after an enemy it knows of: one it has seen or heard)
+	if ( prey && ( !leader || me->IsRangeLessThan( prey, 2000.0f ) ) &&
+		 ( role != TFBOT_LIBTF2_ROLE_COMPANION || ( me->GetVisionInterface()->GetKnown( prey ) && Libtf2ShouldEngage( me, prey->GetAbsOrigin() ) ) ) )
 	{
 		m_name = "Hunt";
 		SetPace( me, false );
@@ -437,6 +486,8 @@ ActionResult< CTFBot >	CTFBotLibtf2Role::Update( CTFBot *me, float interval )
 	const Vector spot = Libtf2FollowSpot( me, leader );
 	// At our place: wait there (until it's moved well away), looking where
 	// the leader looks.
+	if ( m_waiting )
+		m_waitSpot = spot;	// (its place moves with its leader: the slack is about wherever that is now)
 	if ( IsAt( me, spot, 50.0f, 140.0f ) )
 	{
 		m_waiting = true;
